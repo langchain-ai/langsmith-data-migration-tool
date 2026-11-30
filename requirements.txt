@@ -2,7 +2,7 @@
 #    uv pip compile pyproject.toml -o requirements.txt
 annotated-types==0.8.0
     # via pydantic
-anthropic==2.11.0
+anthropic==2.14.0
     # via langchain-anthropic
 anyio==4.16.0
     # via
@@ -10,12 +10,12 @@ anyio==4.16.0
     #   httpx
     #   langsmith
     #   openai
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
     #   requests
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via langsmith-data-migration-tool (pyproject.toml)
@@ -30,7 +30,7 @@ h11==0.16.0
     # via httpcore
 httpcore==1.0.9
     # via httpx
-httpx==0.28.1
+httpx==0.29.0
     # via
     #   anthropic
     #   langsmith
@@ -48,9 +48,9 @@ jsonpatch==1.48
     # via langchain-core
 jsonpointer==3.12
     # via jsonpatch
-langchain-anthropic==1.7.12
+langchain-anthropic==1.7.13
     # via langsmith-data-migration-tool (pyproject.toml)
-langchain-core==1.8.4
+langchain-core==1.8.5
     # via
     #   langsmith-data-migration-tool (pyproject.toml)
     #   langchain-anthropic
@@ -59,7 +59,7 @@ langchain-openai==1.8.5
     # via langsmith-data-migration-tool (pyproject.toml)
 langchain-protocol==0.0.22
     # via langchain-core
-langsmith==0.15.1
+langsmith==0.16.2
     # via
     #   langsmith-data-migration-tool (pyproject.toml)
     #   langchain-core
@@ -74,11 +74,11 @@ mdit-py-plugins==0.7.0
     # via textual
 mdurl==0.1.2
     # via markdown-it-py
-openai==3.57.0
+openai==3.60.0
     # via langchain-openai
 orjson==3.13.0
     # via langsmith
-packaging==26.3
+packaging==26.4
     # via
     #   langchain-core
     #   langsmith
@@ -99,9 +99,9 @@ pygments==2.21.0
     #   textual
 python-dotenv==1.2.4
     # via langsmith-data-migration-tool (pyproject.toml)
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via langchain-core
-regex==2026.11.19
+regex==2026.11.25
     # via tiktoken
 requests==2.34.2
     # via
