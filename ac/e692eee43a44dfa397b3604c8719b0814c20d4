@@ -1,0 +1,30 @@
+langsmith_migrator/core/migrators/fleet_agent.py
+  s_3f1e1424134ce9::t_0c9f3bd2409ba1 3-4,10-24,255-265,269-272,276-287,356-361,363,374-420
+  s_3f1e1424134ce9::t_c21669958bc0f2 421
+CHANGELOG.md
+  s_3f1e1424134ce9::t_0c9f3bd2409ba1 10-19
+tests/test_fleet_agent_migrator.py
+  s_3f1e1424134ce9::t_0c9f3bd2409ba1 3,366-454
+  s_3f1e1424134ce9::t_0599cf955b7d99 455
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ace692eee43a44dfa397b3604c8719b0814c20d4",
+  "prompts": {},
+  "humans": {
+    "h_255864e0abd836": {
+      "author": "lutan-langchain <lucy.tan@langchain.dev>"
+    }
+  },
+  "sessions": {
+    "s_3f1e1424134ce9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd6decb9-f150-4dfe-81b2-7b5880c67db9",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "lutan-langchain <lucy.tan@langchain.dev>"
+    }
+  }
+}
