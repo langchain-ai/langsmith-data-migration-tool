@@ -1,10 +1,26 @@
 """Fleet agent migration logic."""
 
-from typing import Dict, List, Any, Iterable, Optional
+from typing import Dict, List, Any, Iterable, Optional, Set, Tuple
+from urllib.parse import urlparse
 import copy
 
 from .base import BaseMigrator
 from ..api_client import NotFoundError
+
+# LangSmith Cloud serves the built-in Fleet tool server (Slack, Gmail, ...) from
+# this domain and its regional subdomains (aws., eu., apac., ...). The URL is
+# specific to a deployment, so it must never be copied to another one.
+_CLOUD_TOOL_SERVER_DOMAIN = "tools.langchain.com"
+
+
+def _url_host(url: Any) -> str:
+    """Return the lowercased hostname of a URL, or "" if it has none."""
+    if not isinstance(url, str) or not url:
+        return ""
+    try:
+        return (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
 
 
 class FleetAgentMigrator(BaseMigrator):
@@ -236,17 +252,39 @@ class FleetAgentMigrator(BaseMigrator):
 
         options = agent.get("options")
         if options:
-            payload["options"] = self._remap_options(options, id_mappings)
+            remapped_options = self._remap_options(options, id_mappings)
+            if remapped_options:
+                payload["options"] = remapped_options
+
+        # Custom MCP server URLs are stable external identities: registering
+        # the same URL on the destination makes the copied tool config valid.
+        # The built-in Fleet tool server is different, its URL belongs to the
+        # source deployment, so those rows are cleared and resolve to the
+        # destination's own tool server.
+        builtin_hosts = self._source_builtin_tool_hosts(agent)
+        cleared = 0
 
         tools = agent.get("tools")
         if tools:
-            # MCP server URLs are stable external identities. Registering the
-            # same URL on the destination makes the copied tool config valid.
-            payload["tools"] = copy.deepcopy(tools)
+            payload["tools"], count = self._clear_builtin_tool_urls(
+                tools, builtin_hosts
+            )
+            cleared += count
 
         subagents = agent.get("subagents")
         if subagents:
-            payload["subagents"] = copy.deepcopy(subagents)
+            payload["subagents"], count = self._clear_builtin_tool_urls(
+                subagents, builtin_hosts
+            )
+            cleared += count
+
+        if cleared:
+            self.log(
+                f"Agent '{payload['name']}': cleared the source tool server URL "
+                f"on {cleared} built-in tool(s) so they load from the "
+                f"destination's tool server.",
+                "warning",
+            )
 
         files = agent.get("files")
         if files:
@@ -315,8 +353,14 @@ class FleetAgentMigrator(BaseMigrator):
         options: Dict[str, Any],
         id_mappings: Dict[str, Dict[str, str]],
     ) -> Dict[str, Any]:
-        """Remap auth provider IDs in agent options."""
+        """Remap auth provider IDs and drop deployment-specific options.
+
+        ``tools_url`` is the source deployment's built-in tool server. Fleet
+        only falls back to the destination's own tool server when it is empty,
+        so it is never copied.
+        """
         remapped = copy.deepcopy(options)
+        remapped.pop("tools_url", None)
 
         slack_provider_id = remapped.get("slack_oauth_provider_id")
         if slack_provider_id:
@@ -326,6 +370,54 @@ class FleetAgentMigrator(BaseMigrator):
                 remapped["slack_oauth_provider_id"] = mapped
 
         return remapped
+
+    @staticmethod
+    def _source_builtin_tool_hosts(agent: Dict[str, Any]) -> Set[str]:
+        """Hosts of the source deployment's built-in tool server for this agent."""
+        hosts: Set[str] = set()
+        options = agent.get("options")
+        if isinstance(options, dict):
+            host = _url_host(options.get("tools_url"))
+            if host:
+                hosts.add(host)
+        return hosts
+
+    @staticmethod
+    def _is_builtin_tool_url(url: Any, builtin_hosts: Set[str]) -> bool:
+        host = _url_host(url)
+        if not host:
+            return False
+        return (
+            host in builtin_hosts
+            or host == _CLOUD_TOOL_SERVER_DOMAIN
+            or host.endswith("." + _CLOUD_TOOL_SERVER_DOMAIN)
+        )
+
+    @classmethod
+    def _clear_builtin_tool_urls(
+        cls, node: Any, builtin_hosts: Set[str]
+    ) -> Tuple[Any, int]:
+        """Copy a tools/subagents config, clearing built-in tool server URLs.
+
+        Returns the copy and the number of tool rows cleared. A row with an
+        empty ``mcp_server_url`` resolves to the deployment's default tool
+        server at run time.
+        """
+        copied = copy.deepcopy(node)
+        cleared = 0
+        stack = [copied]
+        while stack:
+            current = stack.pop()
+            if isinstance(current, dict):
+                if cls._is_builtin_tool_url(
+                    current.get("mcp_server_url"), builtin_hosts
+                ):
+                    current["mcp_server_url"] = ""
+                    cleared += 1
+                stack.extend(current.values())
+            elif isinstance(current, list):
+                stack.extend(current)
+        return copied, cleared
 
     def _remap_permissions(
         self,

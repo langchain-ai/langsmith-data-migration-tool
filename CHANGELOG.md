@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Fleet agents keep the source's tool server (`fleet`)**: migrated agents
+  copied `options.tools_url` and the built-in tool server URL on tool and
+  subagent rows, so on the destination their built-in tools (Slack, Gmail, ...)
+  failed to load ("Agent starting with missing tools") and every clone
+  inherited it. `tools_url` is no longer copied, and rows pointing at the
+  source's built-in tool server (its `tools_url`, or `tools.langchain.com` and
+  its regional subdomains) have the URL cleared so they resolve to the
+  destination's own tool server. Custom MCP server URLs are unchanged.
+
 ## [0.0.101] - 2026-11-25
 
 ### Added
