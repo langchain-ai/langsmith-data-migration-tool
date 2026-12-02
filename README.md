@@ -219,6 +219,10 @@ The `shared_users` permission (per-user read/run/write access lists) references 
 
 The destination instance may not support the same model IDs as the source (e.g. SaaS vs BYOC may offer different model providers). The tool fetches the destination's model catalog and substitutes unavailable models with a model from the same provider if available, or falls back to the first available model. A warning is logged for each substitution. Set the correct model manually after migration if needed.
 
+### Fleet Agent Tool Server URLs Are Rewritten
+
+Built-in tools (Slack, Gmail, ...) and managed tools are served from URLs that belong to the source instance, so copying them as-is leaves the agent with missing tools on the destination. The tool does not copy `options.tools_url`, and clears the URL on tool rows that point at the source's built-in tool server (`tools.langchain.com` and its regional subdomains, or any source agent's `tools_url`), so they load from the destination's own tool server. Managed tool rows (`/v1/managed-tools/servers/<id>/mcp`) are pointed at the destination's LangSmith URL, with workspace MCP server IDs remapped to the migrated servers. A warning is logged when a managed tool references an MCP server that was not migrated. Custom MCP server URLs are copied unchanged.
+
 ### Fleet Existing Resources Are Never Overwritten
 
 All Fleet migrators skip resources that already exist on the destination, regardless of the `--skip-existing` flag. This prevents overwriting org-scoped infrastructure (auth providers, MCP servers, integrations) that may already be correctly configured on the destination. Re-running `fleet` is safe and idempotent.
