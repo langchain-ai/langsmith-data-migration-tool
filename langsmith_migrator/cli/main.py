@@ -6225,6 +6225,10 @@ def _migrate_fleet_for_workspace(
             else:
                 console.print("[yellow]could not fetch (model validation skipped)[/yellow]")
 
+            # Learn every source agent's built-in tool server up front, so an
+            # agent without its own tools_url still gets those rows fixed.
+            agent_migrator.collect_source_tool_servers(agents)
+
             console.print("  Fetching destination workspace members... ", end="")
             dest_user_ids = _fetch_dest_user_ids(orchestrator)
             if dest_user_ids is not None:

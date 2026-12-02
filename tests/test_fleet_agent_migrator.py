@@ -453,6 +453,125 @@ class TestFleetAgentMigrator:
             "https://nottools.langchain.com.evil.test",
         ]
 
+    def _create_with_tools(self, agent_migrator, sample_agent, tool_rows, id_mappings=None):
+        agent_migrator.dest.get_cursor_paginated.return_value = []
+        agent_migrator.dest.post.return_value = {"id": "new-agent-id"}
+        sample_agent["tools"] = {"tools": tool_rows}
+        agent_migrator.create_agent(sample_agent, id_mappings or {}, skip_skills=True)
+        payload = agent_migrator.dest.post.call_args[0][1]
+        return [t["mcp_server_url"] for t in payload["tools"]["tools"]]
+
+    def test_create_agent_rebases_managed_tool_urls(self, agent_migrator, sample_agent):
+        """Managed tools are rebased onto the destination origin; UUIDs remapped."""
+        agent_migrator.dest.base_url = "https://eu.api.smith.langchain.com/api/v1"
+        src_server = "11111111-1111-1111-1111-111111111111"
+        dst_server = "22222222-2222-2222-2222-222222222222"
+        unmapped = "33333333-3333-3333-3333-333333333333"
+        route = "https://api.smith.langchain.com/v1/managed-tools/servers"
+
+        urls = self._create_with_tools(
+            agent_migrator,
+            sample_agent,
+            [
+                {"name": "slack", "mcp_server_url": f"{route}/slack/mcp"},
+                {"name": "custom", "mcp_server_url": f"{route}/{src_server}/mcp"},
+                {"name": "other", "mcp_server_url": f"{route}/{unmapped}/mcp"},
+            ],
+            {"fleet_mcp_servers": {src_server: dst_server}},
+        )
+
+        dest_route = "https://eu.api.smith.langchain.com/v1/managed-tools/servers"
+        assert urls == [
+            f"{dest_route}/slack/mcp",
+            f"{dest_route}/{dst_server}/mcp",
+            f"{dest_route}/{unmapped}/mcp",
+        ]
+
+    def test_create_agent_managed_url_on_tools_url_host_is_rebased_not_cleared(
+        self, agent_migrator, sample_agent
+    ):
+        agent_migrator.dest.base_url = "https://dest.example.com"
+        sample_agent["options"] = {"tools_url": "https://langsmith.corp.com"}
+
+        urls = self._create_with_tools(
+            agent_migrator,
+            sample_agent,
+            [{"name": "slack", "mcp_server_url": "https://langsmith.corp.com/v1/managed-tools/servers/slack/mcp"}],
+        )
+
+        assert urls == ["https://dest.example.com/v1/managed-tools/servers/slack/mcp"]
+
+    def test_create_agent_tools_url_matches_path_prefix_not_just_host(
+        self, agent_migrator, sample_agent
+    ):
+        """Custom MCP servers sharing the tools_url host are left alone."""
+        sample_agent["options"] = {"tools_url": "https://langsmith.corp.com/tools"}
+
+        urls = self._create_with_tools(
+            agent_migrator,
+            sample_agent,
+            [
+                {"name": "gmail", "mcp_server_url": "https://langsmith.corp.com/tools"},
+                {"name": "slack", "mcp_server_url": "https://langsmith.corp.com/tools/mcp"},
+                {"name": "custom", "mcp_server_url": "https://langsmith.corp.com/mcp/custom"},
+                {"name": "lookalike", "mcp_server_url": "https://langsmith.corp.com/toolsx/mcp"},
+            ],
+        )
+
+        assert urls == [
+            "",
+            "",
+            "https://langsmith.corp.com/mcp/custom",
+            "https://langsmith.corp.com/toolsx/mcp",
+        ]
+
+    def test_collect_source_tool_servers_applies_to_agents_without_tools_url(
+        self, agent_migrator, sample_agent
+    ):
+        """An agent with no tools_url uses tool servers seen on other source agents."""
+        agent_migrator.source.get.return_value = {
+            "id": "agent-b",
+            "options": {"tools_url": "https://fleet-tools.src.internal"},
+        }
+        servers = agent_migrator.collect_source_tool_servers(
+            [
+                {"id": "agent-a", "name": "A", "options": {"tools_url": "https://other-tools.src.internal/"}},
+                {"id": "agent-b", "name": "B"},
+            ]
+        )
+
+        assert servers == {
+            ("other-tools.src.internal", ""),
+            ("fleet-tools.src.internal", ""),
+        }
+        agent_migrator.source.get.assert_called_once_with("/v1/fleet/agents/agent-b")
+
+        sample_agent.pop("options", None)
+        urls = self._create_with_tools(
+            agent_migrator,
+            sample_agent,
+            [
+                {"name": "gmail", "mcp_server_url": "https://fleet-tools.src.internal/mcp"},
+                {"name": "web_search", "mcp_server_url": "https://old.example.com/mcp"},
+            ],
+        )
+
+        assert urls == ["", "https://old.example.com/mcp"]
+
+    def test_collect_source_tool_servers_tolerates_fetch_errors(self, agent_migrator):
+        agent_migrator.source.get.side_effect = RuntimeError("boom")
+
+        assert agent_migrator.collect_source_tool_servers([{"id": "x", "name": "X"}]) == set()
+
+    def test_create_agent_clears_scheme_less_cloud_tool_url(self, agent_migrator, sample_agent):
+        urls = self._create_with_tools(
+            agent_migrator,
+            sample_agent,
+            [{"name": "slack", "mcp_server_url": "aws.tools.langchain.com/mcp"}],
+        )
+
+        assert urls == [""]
+
     def test_remap_files_preserves_non_skill_entries(self, agent_migrator):
         """Non-skill file entries should be preserved as-is."""
         files = {

@@ -13,9 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subagent rows, so on the destination their built-in tools (Slack, Gmail, ...)
   failed to load ("Agent starting with missing tools") and every clone
   inherited it. `tools_url` is no longer copied, and rows pointing at the
-  source's built-in tool server (its `tools_url`, or `tools.langchain.com` and
-  its regional subdomains) have the URL cleared so they resolve to the
-  destination's own tool server. Custom MCP server URLs are unchanged.
+  source's built-in tool server (any source agent's `tools_url`, matched by
+  host and path, or `tools.langchain.com` and its regional subdomains) have
+  the URL cleared so they resolve to the destination's own tool server.
+  Managed tool rows (`/v1/managed-tools/servers/<id>/mcp`) are rebased onto the
+  destination's LangSmith origin, with workspace MCP server IDs remapped.
+  Custom MCP server URLs are unchanged.
 
 ## [0.0.101] - 2026-11-25
 

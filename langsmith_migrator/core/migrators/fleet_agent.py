@@ -1,8 +1,10 @@
 """Fleet agent migration logic."""
 
 from typing import Dict, List, Any, Iterable, Optional, Set, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlparse, ParseResult
+from uuid import UUID
 import copy
+import re
 
 from .base import BaseMigrator
 from ..api_client import NotFoundError
@@ -12,19 +14,91 @@ from ..api_client import NotFoundError
 # specific to a deployment, so it must never be copied to another one.
 _CLOUD_TOOL_SERVER_DOMAIN = "tools.langchain.com"
 
+# Managed tools are served by the LangSmith API itself at
+# ``<origin>/v1/managed-tools/servers/<server UUID or built-in slug>/mcp``.
+# LangSmith Cloud rejects a binding whose origin is not its own, so these rows
+# are rebased onto the destination's origin (mirrors ``managed_server_id`` in
+# agent-builder-graphs).
+_MANAGED_TOOLS_ROUTE = "/v1/managed-tools/servers/"
+_MANAGED_SLUG_PATTERN = re.compile(r"[a-z0-9_-]+")
 
-def _url_host(url: Any) -> str:
-    """Return the lowercased hostname of a URL, or "" if it has none."""
-    if not isinstance(url, str) or not url:
-        return ""
+# A tool server identified by (lowercased host, path prefix without trailing /).
+ToolServer = Tuple[str, str]
+
+
+def _parse_url(url: Any) -> Optional[ParseResult]:
+    """Parse a URL, tolerating a missing scheme. None if it has no host."""
+    if not isinstance(url, str) or not url.strip():
+        return None
+    url = url.strip()
     try:
-        return (urlparse(url).hostname or "").lower()
+        parsed = urlparse(url)
+        if not parsed.hostname and not parsed.scheme and not url.startswith("/"):
+            parsed = urlparse("//" + url)
     except ValueError:
-        return ""
+        return None
+    return parsed if parsed.hostname else None
+
+
+def _tool_server(url: Any) -> Optional[ToolServer]:
+    """The (host, path prefix) a tool server URL identifies, or None."""
+    parsed = _parse_url(url)
+    if not parsed:
+        return None
+    return (parsed.hostname or "").lower(), parsed.path.rstrip("/")
+
+
+def _managed_server_id(url: Any) -> Optional[str]:
+    """The server UUID or built-in slug of a managed tools URL, else None."""
+    parsed = _parse_url(url)
+    path = parsed.path if parsed else (url if isinstance(url, str) else "")
+    _, route, rest = path.rpartition(_MANAGED_TOOLS_ROUTE)
+    if not route or not rest.endswith("/mcp"):
+        return None
+    raw_id = rest[: -len("/mcp")]
+    try:
+        server_id = UUID(raw_id)
+    except ValueError:
+        return raw_id if _MANAGED_SLUG_PATTERN.fullmatch(raw_id) else None
+    return str(server_id)
 
 
 class FleetAgentMigrator(BaseMigrator):
     """Handles migration of Fleet agents with cross-reference remapping."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Built-in tool servers seen across all source agents' tools_url, so an
+        # agent without its own tools_url still has those rows recognized.
+        self._source_tool_servers: Set[ToolServer] = set()
+
+    def collect_source_tool_servers(
+        self, agents: Iterable[Dict[str, Any]]
+    ) -> Set[ToolServer]:
+        """Record the built-in tool server of every source agent.
+
+        Call this with all agents to migrate before creating any of them. Uses
+        the summary's ``options`` when present, else fetches the agent detail.
+        """
+        for agent in agents:
+            if not isinstance(agent, dict):
+                continue
+            options = agent.get("options")
+            if options is None and agent.get("id"):
+                try:
+                    options = self.get_agent(agent["id"]).get("options")
+                except Exception as e:
+                    self.log(
+                        f"Could not read tool server of agent "
+                        f"'{agent.get('name', agent['id'])}': {e}",
+                        "warning",
+                    )
+                    continue
+            if isinstance(options, dict):
+                server = _tool_server(options.get("tools_url"))
+                if server:
+                    self._source_tool_servers.add(server)
+        return set(self._source_tool_servers)
 
     def list_agents(
         self,
@@ -258,31 +332,45 @@ class FleetAgentMigrator(BaseMigrator):
 
         # Custom MCP server URLs are stable external identities: registering
         # the same URL on the destination makes the copied tool config valid.
-        # The built-in Fleet tool server is different, its URL belongs to the
-        # source deployment, so those rows are cleared and resolve to the
-        # destination's own tool server.
-        builtin_hosts = self._source_builtin_tool_hosts(agent)
-        cleared = 0
+        # Two kinds of URL belong to the source deployment instead:
+        # - the built-in Fleet tool server: cleared, so the row resolves to
+        #   the destination's own tool server;
+        # - managed tools on the LangSmith API: rebased onto the destination's
+        #   origin, with workspace MCP server UUIDs remapped.
+        builtin_servers = self._source_builtin_tool_servers(agent)
+        stats = {"cleared": 0, "managed": 0, "unmapped": set()}
 
         tools = agent.get("tools")
         if tools:
-            payload["tools"], count = self._clear_builtin_tool_urls(
-                tools, builtin_hosts
+            payload["tools"] = self._rewrite_tool_urls(
+                tools, builtin_servers, id_mappings, stats
             )
-            cleared += count
 
         subagents = agent.get("subagents")
         if subagents:
-            payload["subagents"], count = self._clear_builtin_tool_urls(
-                subagents, builtin_hosts
+            payload["subagents"] = self._rewrite_tool_urls(
+                subagents, builtin_servers, id_mappings, stats
             )
-            cleared += count
 
-        if cleared:
+        if stats["cleared"]:
             self.log(
                 f"Agent '{payload['name']}': cleared the source tool server URL "
-                f"on {cleared} built-in tool(s) so they load from the "
+                f"on {stats['cleared']} built-in tool(s) so they load from the "
                 f"destination's tool server.",
+                "warning",
+            )
+        if stats["managed"]:
+            self.log(
+                f"Agent '{payload['name']}': pointed {stats['managed']} managed "
+                f"tool(s) at the destination's LangSmith origin.",
+                "warning",
+            )
+        if stats["unmapped"]:
+            self.log(
+                f"Agent '{payload['name']}': managed tools reference MCP "
+                f"server(s) not migrated to the destination: "
+                f"{', '.join(sorted(stats['unmapped']))}. Those tools will not "
+                f"load until the server exists on the destination.",
                 "warning",
             )
 
@@ -371,53 +459,109 @@ class FleetAgentMigrator(BaseMigrator):
 
         return remapped
 
-    @staticmethod
-    def _source_builtin_tool_hosts(agent: Dict[str, Any]) -> Set[str]:
-        """Hosts of the source deployment's built-in tool server for this agent."""
-        hosts: Set[str] = set()
+    def _source_builtin_tool_servers(self, agent: Dict[str, Any]) -> Set[ToolServer]:
+        """Source built-in tool servers: all agents seen so far plus this one."""
+        servers = set(self._source_tool_servers)
         options = agent.get("options")
         if isinstance(options, dict):
-            host = _url_host(options.get("tools_url"))
-            if host:
-                hosts.add(host)
-        return hosts
+            server = _tool_server(options.get("tools_url"))
+            if server:
+                servers.add(server)
+        return servers
 
     @staticmethod
-    def _is_builtin_tool_url(url: Any, builtin_hosts: Set[str]) -> bool:
-        host = _url_host(url)
-        if not host:
+    def _is_builtin_tool_url(url: Any, builtin_servers: Set[ToolServer]) -> bool:
+        """Whether a URL is on the source's built-in tool server.
+
+        Cloud tool servers match by domain. A self-hosted ``tools_url`` matches
+        on host *and* path prefix, so other services on the same host (custom
+        MCP servers, the LangSmith API) are not mistaken for it.
+        """
+        parsed = _parse_url(url)
+        if not parsed:
             return False
-        return (
-            host in builtin_hosts
-            or host == _CLOUD_TOOL_SERVER_DOMAIN
-            or host.endswith("." + _CLOUD_TOOL_SERVER_DOMAIN)
-        )
+        host = (parsed.hostname or "").lower()
+        if host == _CLOUD_TOOL_SERVER_DOMAIN or host.endswith(
+            "." + _CLOUD_TOOL_SERVER_DOMAIN
+        ):
+            return True
+        path = parsed.path.rstrip("/")
+        for server_host, prefix in builtin_servers:
+            if host == server_host and (
+                not prefix or path == prefix or path.startswith(prefix + "/")
+            ):
+                return True
+        return False
 
-    @classmethod
-    def _clear_builtin_tool_urls(
-        cls, node: Any, builtin_hosts: Set[str]
-    ) -> Tuple[Any, int]:
-        """Copy a tools/subagents config, clearing built-in tool server URLs.
+    def _dest_origin(self) -> Optional[str]:
+        """scheme://host of the destination LangSmith API, if known."""
+        parsed = _parse_url(getattr(self.dest, "base_url", None))
+        if not parsed or parsed.scheme not in ("http", "https"):
+            return None
+        return f"{parsed.scheme}://{parsed.netloc}"
 
-        Returns the copy and the number of tool rows cleared. A row with an
-        empty ``mcp_server_url`` resolves to the deployment's default tool
-        server at run time.
+    def _rewrite_managed_tool_url(
+        self,
+        url: str,
+        id_mappings: Dict[str, Dict[str, str]],
+        stats: Dict[str, Any],
+    ) -> Optional[str]:
+        """Rebase a managed tools URL onto the destination, or None if not one.
+
+        The URL is rebuilt in canonical form from the destination origin and the
+        validated server id, never from the source's path.
+        """
+        server_id = _managed_server_id(url)
+        if server_id is None:
+            return None
+        origin = self._dest_origin()
+        if not origin:
+            return None
+        try:
+            UUID(server_id)
+            is_uuid = True
+        except ValueError:
+            is_uuid = False
+        if is_uuid:
+            mapped = id_mappings.get("fleet_mcp_servers", {}).get(server_id)
+            if mapped:
+                server_id = mapped
+            else:
+                stats["unmapped"].add(server_id)
+        return f"{origin}{_MANAGED_TOOLS_ROUTE}{server_id}/mcp"
+
+    def _rewrite_tool_urls(
+        self,
+        node: Any,
+        builtin_servers: Set[ToolServer],
+        id_mappings: Dict[str, Dict[str, str]],
+        stats: Dict[str, Any],
+    ) -> Any:
+        """Copy a tools/subagents config with deployment-specific URLs fixed.
+
+        Managed tool rows are rebased onto the destination. Built-in tool
+        server rows get an empty ``mcp_server_url``, which resolves to the
+        deployment's default tool server at run time. Counts go in ``stats``.
         """
         copied = copy.deepcopy(node)
-        cleared = 0
         stack = [copied]
         while stack:
             current = stack.pop()
             if isinstance(current, dict):
-                if cls._is_builtin_tool_url(
-                    current.get("mcp_server_url"), builtin_hosts
-                ):
-                    current["mcp_server_url"] = ""
-                    cleared += 1
+                url = current.get("mcp_server_url")
+                if isinstance(url, str) and url:
+                    managed = self._rewrite_managed_tool_url(url, id_mappings, stats)
+                    if managed is not None:
+                        if managed != url:
+                            current["mcp_server_url"] = managed
+                            stats["managed"] += 1
+                    elif self._is_builtin_tool_url(url, builtin_servers):
+                        current["mcp_server_url"] = ""
+                        stats["cleared"] += 1
                 stack.extend(current.values())
             elif isinstance(current, list):
                 stack.extend(current)
-        return copied, cleared
+        return copied
 
     def _remap_permissions(
         self,
