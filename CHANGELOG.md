@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.102] - 2026-12-03
+
 ### Fixed
 - **Fleet agents keep the source's tool server (`fleet`)**: migrated agents
   copied `options.tools_url` and the built-in tool server URL on tool and
