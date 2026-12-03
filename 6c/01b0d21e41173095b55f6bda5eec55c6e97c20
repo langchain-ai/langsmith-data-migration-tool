@@ -1,0 +1,30 @@
+README.md
+  s_fb8524b2fab88d::t_195033cf09b5c6 9,252,255,260,265
+pyproject.toml
+  s_fb8524b2fab88d::t_195033cf09b5c6 3
+CHANGELOG.md
+  s_fb8524b2fab88d::t_195033cf09b5c6 10-11
+uv.lock
+  s_fb8524b2fab88d::t_11b07f707c038c 1225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c01b0d21e41173095b55f6bda5eec55c6e97c20",
+  "prompts": {},
+  "humans": {
+    "h_255864e0abd836": {
+      "author": "lutan-langchain <lucy.tan@langchain.dev>"
+    }
+  },
+  "sessions": {
+    "s_fb8524b2fab88d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "688434a4-0a67-4635-b281-a07785865e4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "lutan-langchain <lucy.tan@langchain.dev>"
+    }
+  }
+}
