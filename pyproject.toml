@@ -26,15 +26,15 @@ dependencies = [
     "rich==15.0.0",
     "requests==2.34.2",
     "urllib3==2.8.0",
-    "langsmith==0.15.1",
+    "langsmith==0.16.8",
     # Used directly to compress the trace ingest body; arrives transitively via
     # langsmith, but this pins it because trace_frames.py imports it.
     "zstandard==0.25.0",
     "python-dotenv==1.2.4",
-    "langchain-core==1.8.4",
+    "langchain-core==1.9.0",
     # Model packages required for pulling prompts with include_model=True
-    "langchain-openai==1.8.5",
-    "langchain-anthropic==1.7.12",
+    "langchain-openai==1.8.6",
+    "langchain-anthropic==1.8.0",
 ]
 
 [project.urls]
@@ -51,7 +51,7 @@ test = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "respx==0.23.1",
     "ruff==0.17.6",
 ]
@@ -59,23 +59,23 @@ test = [
 # that anyone who never addresses a bucket carries no AWS dependency; pinned to
 # a botocore range compatible with langchain-aws, so [s3] and [models] coexist.
 s3 = [
-    "boto3==1.44.7",
+    "boto3==1.44.18",
 ]
 # Additional model providers for pulling prompts with include_model=True
 models = [
-    "langchain-google-genai==4.5.2",
+    "langchain-google-genai==4.5.4",
     "langchain-mistralai==1.2.0",
     "langchain-aws==1.10.0",
-    "langchain-fireworks==1.7.3",
+    "langchain-fireworks==1.8.0",
     "langchain-groq==1.2.1",
     "langchain-cohere==0.6.0",
 ]
 # All model providers
 all = [
-    "langchain-google-genai==4.5.2",
+    "langchain-google-genai==4.5.4",
     "langchain-mistralai==1.2.0",
     "langchain-aws==1.10.0",
-    "langchain-fireworks==1.7.3",
+    "langchain-fireworks==1.8.0",
     "langchain-groq==1.2.1",
     "langchain-cohere==0.6.0",
 ]
@@ -124,6 +124,6 @@ dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "respx==0.23.1",
 ]
