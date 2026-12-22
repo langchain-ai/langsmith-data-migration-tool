@@ -7401,6 +7401,7 @@ def _select_trace_sessions(config: Config, migrator, projects, select_all: bool)
         available = migrator.run_source.sessions()
         if not projects:
             if len(available) == 1:
+                console.print(f"[dim]Using only project: {available[0].get('name')}[/dim]")
                 return available
             return _select_or_all(
                 config, available, select_all=select_all,
@@ -7431,6 +7432,7 @@ def _select_trace_sessions(config: Config, migrator, projects, select_all: bool)
         return chosen
     available = migrator.list_source_sessions()
     if len(available) == 1:
+        console.print(f"[dim]Using only project: {available[0].get('name')}[/dim]")
         return available
     return _select_or_all(
         config,
