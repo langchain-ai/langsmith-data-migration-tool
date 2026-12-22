@@ -61,6 +61,8 @@ class RulesMigrator(BaseMigrator):
             "api_url": self._get_api_url(self.config.destination.base_url),
             "info": {},
             "session": self._dest_session,
+            # "" keeps LANGSMITH_WORKSPACE_ID / profile out; the session header is the workspace.
+            "workspace_id": "",
         }
 
         if not self.config.destination.verify_ssl:
