@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import json
 from unittest.mock import Mock, call
+
+from rich.console import Console
 
 from langsmith_migrator.cli import main as cli_main
 from langsmith_migrator.core.migrators.chart import ChartMigrator as RealChartMigrator
@@ -314,6 +317,39 @@ def test_test_command_exits_nonzero_when_connections_fail(cli_harness):
     assert "Source connection failed: Source API returned 401" in cli_harness.console.text
     assert "Destination connection failed: Destination connection timed out" in cli_harness.console.text
     assert "-v before 'test'" in cli_harness.console.text
+    assert cli_harness.orchestrator_factory.instances[0].cleanup_called is True
+
+
+def test_test_command_preserves_error_brackets_with_rich_console(cli_harness, monkeypatch):
+    output = io.StringIO()
+    monkeypatch.setattr(cli_main, "console", Console(file=output, width=180))
+    cli_harness.orchestrator_factory.test_connections_detailed_value = (
+        False, True, "Failure at [/api/v1/datasets] [body]", None
+    )
+
+    result = cli_harness.invoke(["test"])
+
+    assert result.exit_code == 1
+    assert "Failure at [/api/v1/datasets] [body]" in output.getvalue()
+    assert cli_harness.orchestrator_factory.instances[0].cleanup_called is True
+
+
+def test_traces_command_preserves_error_brackets_with_rich_console(
+    cli_harness, monkeypatch, tmp_path
+):
+    output = io.StringIO()
+    monkeypatch.setattr(cli_main, "console", Console(file=output, width=180))
+    cli_harness.orchestrator_factory.source_client.test_connection = lambda: (
+        False, "Failure at [/api/v1/datasets] [body]"
+    )
+
+    result = cli_harness.invoke([
+        "traces", "--to-archive", str(tmp_path / "archive"),
+        "--since", "2026-10-01", "--until", "2026-10-02",
+    ])
+
+    assert result.exit_code == 1
+    assert "Failure at [/api/v1/datasets] [body]" in output.getvalue()
     assert cli_harness.orchestrator_factory.instances[0].cleanup_called is True
 
 

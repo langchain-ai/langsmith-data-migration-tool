@@ -15,6 +15,7 @@ from typing import Iterable, Optional
 import click
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import Progress
 from rich.prompt import Confirm
 from rich.table import Table
@@ -2205,7 +2206,7 @@ def test(ctx):
         ):
             if not ok:
                 reason = error or "No error details available"
-                console.print(f"[red]{label} connection failed: {reason}[/red]")
+                console.print(f"[red]{label} connection failed: {escape(reason)}[/red]")
         console.print("[dim]Run with -v before 'test' for request details.[/dim]")
         orchestrator.cleanup()
         ctx.exit(1)
@@ -7005,7 +7006,7 @@ def traces(
         ok, error = client.test_connection()
         if not ok:
             reason = error or "No error details available"
-            console.print(f"[red]✗ {label} connection failed: {reason}[/red]")
+            console.print(f"[red]✗ {label} connection failed: {escape(reason)}[/red]")
             console.print("[dim]Run with -v before 'traces' for request details.[/dim]")
             orchestrator.cleanup()
             ctx.exit(1)

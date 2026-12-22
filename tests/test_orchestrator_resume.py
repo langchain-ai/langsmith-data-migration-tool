@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import io
 from types import SimpleNamespace
 from unittest.mock import Mock
+
+from rich.console import Console
 
 from langsmith_migrator.core.migrators.orchestrator import MigrationOrchestrator
 from langsmith_migrator.utils.state import (
@@ -49,6 +52,24 @@ def test_connection_failure_reports_reason_without_verbose_mode():
     assert orchestrator.test_connections() is False
     assert "Source connection failed: API returned 401" in orchestrator.console.text
     assert "-v before the command" in orchestrator.console.text
+
+
+def test_connection_failure_preserves_brackets_with_rich_console():
+    orchestrator = object.__new__(MigrationOrchestrator)
+    orchestrator.source_client = Mock()
+    orchestrator.source_client.test_connection.return_value = (
+        False, "Failure at [/api/v1/datasets] [body]"
+    )
+    orchestrator.dest_client = Mock()
+    orchestrator.dest_client.test_connection.return_value = (
+        False, "Failure at [/api/v1/datasets] [body]"
+    )
+    output = io.StringIO()
+    orchestrator.console = Console(file=output, width=180)
+
+    assert orchestrator.test_connections() is False
+    assert "Source connection failed: Failure at [/api/v1/datasets] [body]" in output.getvalue()
+    assert "Destination connection failed: Failure at [/api/v1/datasets] [body]" in output.getvalue()
 
 
 def test_resume_pending_workspace_member_without_org_migration(
