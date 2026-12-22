@@ -791,7 +791,23 @@ class TraceMigrator(BaseMigrator):
         }
         failures = self.ingest([payload])
         if failures:
-            self._block_historical(f"ingest rejected: {failures[0][1]}")
+            error = failures[0][1]
+            # Only the explicit backend time-window error proves that the
+            # historical timestamp was rejected. A 401/403 or an unrelated
+            # 400 can come from authentication, a proxy, or payload validation.
+            if re.search(r"\b(?:HTTP (?:400|422)|(?:400|422) Client Error)\b", error) and re.search(
+                r"start_time for (?:post|patch) must be within ±\d+ hours of current time",
+                error,
+            ):
+                self._block_historical(f"ingest rejected: {error}")
+            self.record_issue(
+                "blocked",
+                "canary_ingest_rejected",
+                f"Destination rejected the pre-flight canary ingest: {error}. "
+                "Check the destination multipart ingest response and access to that path.",
+                evidence={"run_id": run_id, "error": error},
+            )
+            raise TracePreflightError(f"canary_ingest_rejected: {error}")
         last_error: Optional[Exception] = None
         for attempt in range(_VERIFY_ATTEMPTS):
             time.sleep(_VERIFY_BACKOFF * (attempt + 1))
@@ -817,13 +833,20 @@ class TraceMigrator(BaseMigrator):
                 evidence={"run_id": run_id, "error": str(last_error)},
             )
             raise TracePreflightError(f"canary_readback_failed: {detail}")
-        self._block_historical("canary run absent after ingest")
+        self.record_issue(
+            "blocked",
+            "canary_not_visible",
+            f"The destination accepted the pre-flight canary run {run_id}, but it was "
+            "not visible after read-back attempts. Check ingest processing and indexing.",
+            evidence={"run_id": run_id, "session_id": str(session["id"])},
+        )
+        raise TracePreflightError(f"canary_not_visible: run {run_id} absent after ingest")
 
     def _block_historical(self, detail: str) -> None:
         issue = self.record_issue(
             "blocked",
             "historical_ingest_rejected",
-            f"Destination refuses historical run timestamps "
+            f"Destination does not preserve historical run timestamps "
             f"(from {self.resolved_range_start().isoformat()}): {detail}. "
             f"On a self-hosted destination, add the org to "
             f"V1_INGEST_ENFORCE_TIME_WINDOW_EXCLUDED_ORGS (or set it back to "

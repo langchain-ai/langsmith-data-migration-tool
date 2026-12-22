@@ -66,9 +66,11 @@ error or just a warning.
 
 The pre-flight canary (see "Destination configuration checklist") tests exactly this
 before any of your traces move: it writes one run stamped at the far end of your
-`--since`/`--until` range and reads it back by ID, stopping with
-`historical_ingest_rejected` if the destination refuses or silently rewrites the
-timestamp. Nothing else about `traces` is self-hosted-specific: the archive modes
+`--since`/`--until` range and reads it back by ID. It reports
+`historical_ingest_rejected` when the destination explicitly rejects the timestamp
+or rewrites it; other ingest failures are `canary_ingest_rejected`, and an accepted
+run that cannot be read back is reported separately. Nothing else about `traces`
+is self-hosted-specific: the archive modes
 (`--to-archive` / `--from-archive`) read from any source, including SaaS, so exporting
 long-lived traces *out* of SaaS to disk or S3 is unaffected.
 
@@ -165,7 +167,7 @@ skips the canary.
 
 | Setting | Default | Why it matters |
 | --- | --- | --- |
-| `V1_INGEST_ENFORCE_TIME_WINDOW_EXCLUDED_ORGS` | `["*"]` | **Self-hosted only.** On SaaS this is a LangChain-maintained allowlist you cannot set (see "Trace Migration Assumes a Self-Hosted Destination"). Historical timestamps are rejected outright when the ±24h ingest window is enforced, and the *whole* multipart request fails. Keep `*` or add the org. The pre-flight canary — one run stamped at the far end of the requested range, read back by ID — enforces this before your traces are migrated, and stops with `historical_ingest_rejected` if it fails. The run it writes is left behind. |
+| `V1_INGEST_ENFORCE_TIME_WINDOW_EXCLUDED_ORGS` | `["*"]` | **Self-hosted only.** On SaaS this is a LangChain-maintained allowlist you cannot set (see "Trace Migration Assumes a Self-Hosted Destination"). Historical timestamps are rejected outright when the ±24h ingest window is enforced, and the *whole* multipart request fails. Keep `*` or add the org. The pre-flight canary — one run stamped at the far end of the requested range, read back by ID — reports `historical_ingest_rejected` only when the timestamp rejection is explicit or the timestamp was rewritten. An accepted run that stays invisible is `canary_not_visible`. The canary project is deleted after the check, if the destination permits it. |
 | `MAX_FIELD_SIZE_BYTES` | 25 MB | An oversized `inputs`/`outputs` is **silently replaced with a placeholder**, not rejected, and the limit is not advertised. Tell the tool via `--max-field-bytes`; a larger re-inlined payload is then reported as `payload_oversized_for_destination` instead of quietly stubbed. |
 | `MAX_ATTACHMENT_SIZE_BYTES` | 200 MB | Attachments above this are refused. |
 | `TRACE_TIER_TTL_DURATION_SEC_MAP`, `S3_TRACE_TIER_PREFIX_MAP` | `""` | Both need a `longlived` entry or tier handling errors. |
