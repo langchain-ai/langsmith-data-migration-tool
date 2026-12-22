@@ -989,3 +989,47 @@ def test_the_sdk_ingest_client_is_built_with_the_api_prefix(sample_config):
         )
 
     assert client_cls.call_args.kwargs["api_url"] == "https://smith.example.com/api/v1"
+
+
+def test_the_canary_reports_a_read_back_error_instead_of_an_absent_run(
+    sample_config, migration_state
+):
+    m = _migrator(sample_config, migration_state)
+    m.ingest = Mock(return_value=[])
+    m.dest.post.return_value = {"id": "scratch"}
+    m.dest.get.side_effect = APIError("HTTP 502: Bad Gateway", status_code=502)
+    with patch("langsmith_migrator.core.migrators.trace.time.sleep"):
+        with pytest.raises(TracePreflightError, match="canary_readback_failed.*502"):
+            m.canary()
+    assert any(i.code == "canary_readback_failed" for i in migration_state.issue_log)
+
+
+def test_ingest_uses_the_chosen_workspace_over_langsmith_workspace_id(
+    sample_config, monkeypatch
+):
+    """A stray env workspace sent with a workspace-scoped key gets 403 Forbidden."""
+    monkeypatch.setenv("LANGSMITH_WORKSPACE_ID", "11111111-1111-1111-1111-111111111111")
+    sent = []
+
+    class Capture(requests.adapters.BaseAdapter):
+        def send(self, request, **kwargs):
+            if request.url.endswith("/runs/multipart"):
+                sent.append(request.headers.get("X-Tenant-Id"))
+            response = requests.Response()
+            response.status_code, response._content = 200, b"{}"
+            return response
+
+        def close(self):
+            pass
+
+    dest = _client()
+    with patch("langsmith_migrator.core.migrators.trace.unavailable_reason", return_value=None):
+        m = TraceMigrator(_client(), dest, None, sample_config, range_start=NOW - timedelta(days=1), range_end=NOW)
+    m._dest_session_http.mount("https://", Capture())
+    m._dest_session_http.mount("http://", Capture())
+    dest.session.headers["X-Tenant-Id"] = "22222222-2222-2222-2222-222222222222"
+    m._sync_dest_headers()
+
+    m.dest_ls_client.request_with_retries("POST", "/runs/multipart", request_kwargs={"data": b""})
+
+    assert sent == ["22222222-2222-2222-2222-222222222222"]

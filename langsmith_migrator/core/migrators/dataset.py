@@ -574,8 +574,8 @@ class DatasetMigrator(BaseMigrator):
             # org-wide PAT posts into its default workspace, where the target dataset does
             # not exist, and every example in an attachment batch fails with
             # "404 dataset not found".
-            if dest_workspace_id:
-                client_kwargs["workspace_id"] = dest_workspace_id
+            # "" when unset, so LANGSMITH_WORKSPACE_ID / profile cannot pick one.
+            client_kwargs["workspace_id"] = dest_workspace_id or ""
 
             # Add custom session with SSL verification disabled if needed
             if not self.config.destination.verify_ssl:

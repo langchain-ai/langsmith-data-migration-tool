@@ -110,12 +110,14 @@ class ContextHubMigrator(BaseMigrator):
             api_url=self._get_api_url(config.source.base_url),
             session=self._source_session,
             info={},
+            workspace_id="",  # session header is the workspace, not LANGSMITH_WORKSPACE_ID
         )
         self.dest_ls_client = Client(
             api_key=config.destination.api_key,
             api_url=self._get_api_url(config.destination.base_url),
             session=self._dest_session,
             info={},
+            workspace_id="",  # session header is the workspace, not LANGSMITH_WORKSPACE_ID
         )
 
     # ------------------------------------------------------------------

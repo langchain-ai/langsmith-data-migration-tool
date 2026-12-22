@@ -215,6 +215,8 @@ class TraceMigrator(BaseMigrator):
             api_key=config.destination.api_key,
             api_url=self._api_url(config.destination.base_url),
             session=self._dest_session_http,
+            # "" keeps LANGSMITH_WORKSPACE_ID / profile out; the session header is the workspace.
+            workspace_id="",
             omit_traced_runtime_info=True,
             tracing_error_callback=self._ingest_errors.append,
         )
@@ -790,17 +792,31 @@ class TraceMigrator(BaseMigrator):
         failures = self.ingest([payload])
         if failures:
             self._block_historical(f"ingest rejected: {failures[0][1]}")
+        last_error: Optional[Exception] = None
         for attempt in range(_VERIFY_ATTEMPTS):
             time.sleep(_VERIFY_BACKOFF * (attempt + 1))
             try:
                 run = self._read_run("dest", str(session["id"]), run_id, stamp)
-            except Exception:
-                run = None
+            except NotFoundError:
+                last_error, run = None, None  # the latest attempt decides
+            except Exception as exc:
+                last_error, run = exc, None
+                self.log(f"Canary read-back failed: {exc}", "warning")
             if run and run.get("start_time"):
                 observed = str(run["start_time"])[:19]
                 if observed != stamp.isoformat()[:19]:
                     self._block_historical(f"start_time rewritten to {observed}")
                 return
+        if last_error is not None:
+            detail = f"canary run {run_id} was ingested but could not be read back: {last_error}"
+            self.record_issue(
+                "blocked",
+                "canary_readback_failed",
+                f"{detail}. Check the destination API key's read access and any proxy in "
+                f"front of the destination.",
+                evidence={"run_id": run_id, "error": str(last_error)},
+            )
+            raise TracePreflightError(f"canary_readback_failed: {detail}")
         self._block_historical("canary run absent after ingest")
 
     def _block_historical(self, detail: str) -> None:
