@@ -2196,13 +2196,21 @@ def test(ctx):
     console.print("Testing connections... ", end="")
     orchestrator = MigrationOrchestrator(config, ctx.obj["state_manager"])
 
-    if orchestrator.test_connections():
-        console.print("[green]✓[/green]")
-    else:
+    source_ok, dest_ok, source_error, dest_error = orchestrator.test_connections_detailed()
+    if not source_ok or not dest_ok:
         console.print("[red]✗[/red]")
+        for label, ok, error in (
+            ("Source", source_ok, source_error),
+            ("Destination", dest_ok, dest_error),
+        ):
+            if not ok:
+                reason = error or "No error details available"
+                console.print(f"[red]{label} connection failed: {reason}[/red]")
+        console.print("[dim]Run with -v before 'test' for request details.[/dim]")
         orchestrator.cleanup()
         ctx.exit(1)
         return
+    console.print("[green]✓[/green]")
 
     # Discover and display workspaces (only when verbose)
     if config.migration.verbose:
@@ -6996,10 +7004,11 @@ def traces(
     for label, client in sides:
         ok, error = client.test_connection()
         if not ok:
-            console.print(f"[red]✗ {label} connection failed[/red]")
-            if error:
-                console.print(f"[red]  {error}[/red]")
+            reason = error or "No error details available"
+            console.print(f"[red]✗ {label} connection failed: {reason}[/red]")
+            console.print("[dim]Run with -v before 'traces' for request details.[/dim]")
             orchestrator.cleanup()
+            ctx.exit(1)
             return
     console.print("[green]✓[/green]\n")
 
@@ -7698,7 +7707,9 @@ def _print_trace_summary(session_reports, fidelity_notes, no_verify, failed_proj
         console.print("\n[yellow]No traces migrated[/yellow]")
         return
     table = Table(title="Trace migration", show_header=True)
-    for column in ("Project", "Source", "Ingested", "Present", "Degraded", "Blocked", "Verified from"):
+    for column in (
+        "Project", "Source", "Ingested", "Already present", "Degraded", "Blocked", "Verified from"
+    ):
         table.add_column(column)
     for name, r in session_reports:
         table.add_row(name or "?", str(r.source_total), str(r.ingested), str(r.already_present),

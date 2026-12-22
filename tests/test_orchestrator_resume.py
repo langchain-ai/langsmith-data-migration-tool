@@ -38,6 +38,19 @@ class _FakeConsole:
         self.text += "".join(str(arg) for arg in args) + end
 
 
+def test_connection_failure_reports_reason_without_verbose_mode():
+    orchestrator = object.__new__(MigrationOrchestrator)
+    orchestrator.source_client = Mock()
+    orchestrator.source_client.test_connection.return_value = (False, "API returned 401")
+    orchestrator.dest_client = Mock()
+    orchestrator.dest_client.test_connection.return_value = (True, None)
+    orchestrator.console = _FakeConsole()
+
+    assert orchestrator.test_connections() is False
+    assert "Source connection failed: API returned 401" in orchestrator.console.text
+    assert "-v before the command" in orchestrator.console.text
+
+
 def test_resume_pending_workspace_member_without_org_migration(
     monkeypatch, sample_config, migration_state, tmp_path
 ):

@@ -302,15 +302,33 @@ def test_test_command_uses_global_options_and_lists_workspaces(cli_harness):
 
 
 def test_test_command_exits_nonzero_when_connections_fail(cli_harness):
-    """Connection smoke tests should surface failure via the command exit code."""
+    """Connection failures identify the side and reason without verbose mode."""
 
-    cli_harness.orchestrator_factory.test_connections_value = False
+    cli_harness.orchestrator_factory.test_connections_detailed_value = (
+        False, False, "Source API returned 401", "Destination connection timed out"
+    )
 
     result = cli_harness.invoke(["test"])
 
     assert result.exit_code == 1
-    assert "✗" in cli_harness.console.text
+    assert "Source connection failed: Source API returned 401" in cli_harness.console.text
+    assert "Destination connection failed: Destination connection timed out" in cli_harness.console.text
+    assert "-v before 'test'" in cli_harness.console.text
     assert cli_harness.orchestrator_factory.instances[0].cleanup_called is True
+
+
+def test_traces_connection_failure_shows_reason_and_early_verbose_hint(cli_harness, tmp_path):
+    source = cli_harness.orchestrator_factory.source_client
+    source.test_connection = lambda: (False, "Source API returned 401")
+
+    result = cli_harness.invoke([
+        "traces", "--to-archive", str(tmp_path / "archive"),
+        "--since", "2026-10-01", "--until", "2026-10-02",
+    ])
+
+    assert result.exit_code == 1
+    assert "Source connection failed: Source API returned 401" in cli_harness.console.text
+    assert "-v before 'traces'" in cli_harness.console.text
 
 
 def test_users_command_members_csv_replaces_source_member_apis(cli_harness, monkeypatch, tmp_path):
