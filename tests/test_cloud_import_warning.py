@@ -40,6 +40,7 @@ def run(monkeypatch):
 
     monkeypatch.setattr(main, "MigrationOrchestrator", start)
     monkeypatch.setattr(main, "_select_resume_session", start)
+    monkeypatch.setattr(main, "_stdin_is_tty", lambda: True)
 
     def invoke(args, *, dest=CLOUD, options=(), answer="n\n"):
         result = CliRunner().invoke(
@@ -67,6 +68,14 @@ def test_enter_does_not_confirm(run):
 
 def test_non_interactive_warns_and_continues(run):
     assert run(["datasets"], options=["--non-interactive"], answer="") == (True, True)
+
+
+@pytest.mark.parametrize("args", IMPORT_COMMANDS, ids=lambda a: a[0])
+def test_no_terminal_fails_with_guidance(run, monkeypatch, args):
+    monkeypatch.setattr(main, "_stdin_is_tty", lambda: False)
+    with pytest.raises(AssertionError, match="Pass --non-interactive"):
+        run(args, answer="")
+    assert run(args, options=["--non-interactive"], answer="") == (True, True)
 
 
 @pytest.mark.parametrize(

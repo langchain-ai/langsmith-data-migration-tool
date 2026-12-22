@@ -5,6 +5,7 @@ import functools
 import logging
 import os
 import shlex
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -2097,6 +2098,10 @@ def _is_langsmith_cloud(base_url: str) -> bool:
     return host == "smith.langchain.com" or host.endswith(".smith.langchain.com")
 
 
+def _stdin_is_tty() -> bool:
+    return sys.stdin.isatty()
+
+
 def _confirm_cloud_import(config: Config) -> bool:
     """Ask the user to contact support before importing into LangSmith Cloud."""
     if config.migration.dry_run or not _is_langsmith_cloud(config.destination.base_url):
@@ -2108,6 +2113,12 @@ def _confirm_cloud_import(config: Config) -> bool:
         "  • Imported traces and experiment runs count toward your usage quota and may be billed.\n"
         "  • Large imports can hit API rate limits, which also affects your live tracing."
     )
+    if not config.migration.non_interactive and not _stdin_is_tty():
+        raise click.ClickException(
+            "Importing into LangSmith Cloud needs confirmation, but stdin is not a terminal. "
+            "Pass --non-interactive to continue without it: "
+            "langsmith-migrator --non-interactive <command>"
+        )
     if _confirm_action(
         config,
         "Have you contacted LangChain support about this import?",
@@ -2261,7 +2272,7 @@ def test(ctx):
     "--all-workspaces",
     is_flag=True,
     help="Migrate every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -2274,7 +2285,7 @@ def test(ctx):
     "dataset_filters",
     multiple=True,
     help="Dataset name or ID to migrate; repeatable. Only the matched datasets (and, with "
-    "--include-experiments, their experiments) are migrated, without prompting.",
+    "--include-experiments, their experiments) are migrated, without selection prompts.",
 )
 @click.option(
     "--validate",
@@ -2566,7 +2577,7 @@ def _select_resume_session(config: Config, state_manager: StateManager):
     "--all-workspaces",
     is_flag=True,
     help="Copy every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -2637,7 +2648,7 @@ def feedback_configs(ctx, all_workspaces, byoc_migration, source_workspace, dest
     "--all-workspaces",
     is_flag=True,
     help="Migrate every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -6569,7 +6580,7 @@ def fleet(
 
 
 @cli.command()
-@click.option("--all", "select_all", is_flag=True, help="Migrate all contexts without prompting")
+@click.option("--all", "select_all", is_flag=True, help="Migrate all contexts without selection prompts")
 @click.option(
     "--agents-only",
     is_flag=True,
@@ -6785,7 +6796,7 @@ def contexts(
 
 @cli.command()
 @click.option("--project", "projects", multiple=True, help="Tracing project (session) name or ID; repeatable")
-@click.option("--all", "select_all", is_flag=True, help="Migrate all tracing projects without prompting")
+@click.option("--all", "select_all", is_flag=True, help="Migrate all tracing projects without selection prompts")
 @click.option(
     "--since",
     required=True,
