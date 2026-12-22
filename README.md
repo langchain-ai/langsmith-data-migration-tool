@@ -42,6 +42,18 @@ langsmith-migrator datasets
 
 ## Limitations
 
+### Importing Into LangSmith Cloud
+
+Contact [LangChain support](https://support.langchain.com) before importing into
+LangSmith Cloud (`*.smith.langchain.com`). Imported traces and experiment runs count
+toward your usage quota and may be billed, and a large import can hit the API rate
+limits that your live tracing also uses.
+
+Every importing command prints this warning and asks you to confirm. With
+`--non-interactive` (or `--byoc-migration`) it prints the warning and continues.
+`--dry-run`, `datasets --validate`, `traces --to-archive` and single-instance `users`
+sync do not show it.
+
 ### Trace Migration Assumes a Self-Hosted Destination
 
 `traces` is the only command that depends on the destination accepting **historical**

@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
+from urllib.parse import urlparse
 
 import click
 from dotenv import load_dotenv
@@ -2090,6 +2091,34 @@ def ensure_config(config: Config) -> bool:
     return True
 
 
+def _is_langsmith_cloud(base_url: str) -> bool:
+    """True for every LangSmith Cloud region; BYOC and self-hosted use other domains."""
+    host = (urlparse(base_url).hostname or "").lower()
+    return host == "smith.langchain.com" or host.endswith(".smith.langchain.com")
+
+
+def _confirm_cloud_import(config: Config) -> bool:
+    """Ask the user to contact support before importing into LangSmith Cloud."""
+    if config.migration.dry_run or not _is_langsmith_cloud(config.destination.base_url):
+        return True
+    console.print(
+        "[bold yellow]Warning: the destination is LangSmith Cloud "
+        f"({config.destination.base_url})[/bold yellow]\n"
+        "  • Contact LangChain support before you import: https://support.langchain.com\n"
+        "  • Imported traces and experiment runs count toward your usage quota and may be billed.\n"
+        "  • Large imports can hit API rate limits, which also affects your live tracing."
+    )
+    if _confirm_action(
+        config,
+        "Have you contacted LangChain support about this import?",
+        default=False,
+        non_interactive_value=True,
+    ):
+        return True
+    console.print("[yellow]Cancelled. Nothing was imported.[/yellow]")
+    return False
+
+
 @click.group()
 @click.option(
     "--source-key",
@@ -2283,6 +2312,8 @@ def datasets(
     config.migration.skip_runs = skip_runs
 
     if not ensure_config(config):
+        return
+    if not validate and not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -2553,6 +2584,8 @@ def feedback_configs(ctx, all_workspaces, byoc_migration, source_workspace, dest
         all_workspaces = True
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
     orchestrator = MigrationOrchestrator(config, ctx.obj["state_manager"])
     try:
         if not orchestrator.test_connections():
@@ -2634,6 +2667,8 @@ def queues(
         all_workspaces = include_runs = True
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -2788,6 +2823,8 @@ def model_pricing(ctx, source_workspace, dest_workspace, map_workspaces):
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -3052,6 +3089,8 @@ def users(
         )
 
     if not ensure_config(config):
+        return
+    if not single_instance and not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -3457,6 +3496,8 @@ def prompts(ctx, select_all, include_all_commits, source_workspace, dest_workspa
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -3829,6 +3870,8 @@ def rules(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -4156,6 +4199,8 @@ def issues(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -4467,6 +4512,8 @@ def migrate_all(
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -5474,6 +5521,8 @@ def charts(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -6447,6 +6496,8 @@ def fleet(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -6594,6 +6645,8 @@ def contexts(
         return
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -6964,6 +7017,8 @@ def traces(
         config.source.api_key = config.destination.api_key
         config.source.base_url = config.destination.base_url
     if not ensure_config(config):
+        return
+    if not to_archive and not _confirm_cloud_import(config):
         return
 
     try:
@@ -7744,6 +7799,8 @@ def resume(ctx, retry_exhausted):
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     selected_session = _select_resume_session(config, state_manager)
