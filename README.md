@@ -9,8 +9,8 @@ A Python CLI for migrating users and roles, datasets, experiments, annotation qu
 uv tool install "langsmith-data-migration-tool @ https://github.com/langchain-ai/langsmith-data-migration-tool/releases/latest/download/langsmith_data_migration_tool-0.0.102-py3-none-any.whl"
 
 # Set up environment variables
-export LANGSMITH_OLD_API_KEY="your_source_api_key"
-export LANGSMITH_NEW_API_KEY="your_destination_api_key"
+export LANGSMITH_SOURCE_API_KEY="your_source_api_key"
+export LANGSMITH_DESTINATION_API_KEY="your_destination_api_key"
 
 # Test connections
 langsmith-migrator test
@@ -209,7 +209,7 @@ Agent OAuth connections (Gmail, Slack, GitHub, etc.) are tied to individual user
 
 ### Fleet Agent Ownership Requires a Personal Access Token
 
-Fleet agent ownership is determined by the authenticated user, not by a field in the request body. Workspace API keys (`lsv2_sk_*`) do not carry a user identity, so agents created with them have no owner and become invisible to everyone. To assign ownership of migrated agents, use a **Personal Access Token** (`lsv2_pt_*`) for `LANGSMITH_NEW_API_KEY`. The PAT creator becomes the owner of all migrated agents. After migration, individual users can clone their agents from the workspace to transfer ownership to themselves.
+Fleet agent ownership is determined by the authenticated user, not by a field in the request body. Workspace API keys (`lsv2_sk_*`) do not carry a user identity, so agents created with them have no owner and become invisible to everyone. To assign ownership of migrated agents, use a **Personal Access Token** (`lsv2_pt_*`) for `LANGSMITH_DESTINATION_API_KEY`. The PAT creator becomes the owner of all migrated agents. After migration, individual users can clone their agents from the workspace to transfer ownership to themselves.
 
 ### Fleet Agent Shared Users Are Filtered
 
@@ -278,22 +278,24 @@ uv sync
 ### Environment Variables
 
 ```bash
-export LANGSMITH_OLD_API_KEY="your_source_api_key"
-export LANGSMITH_NEW_API_KEY="your_destination_api_key"
+export LANGSMITH_SOURCE_API_KEY="your_source_api_key"
+export LANGSMITH_DESTINATION_API_KEY="your_destination_api_key"
 
 # Optional: Custom base URLs (default: https://api.smith.langchain.com)
-export LANGSMITH_OLD_BASE_URL="https://your-source-instance.com"
-export LANGSMITH_NEW_BASE_URL="https://your-destination-instance.com"
+export LANGSMITH_SOURCE_BASE_URL="https://your-source-instance.com"
+export LANGSMITH_DESTINATION_BASE_URL="https://your-destination-instance.com"
 ```
 
 Or use a `.env` file (auto-loaded on startup):
 ```env
-LANGSMITH_OLD_API_KEY=your_source_api_key
-LANGSMITH_NEW_API_KEY=your_destination_api_key
-LANGSMITH_OLD_BASE_URL=https://your-source-instance.com
-LANGSMITH_NEW_BASE_URL=https://your-destination-instance.com
+LANGSMITH_SOURCE_API_KEY=your_source_api_key
+LANGSMITH_DESTINATION_API_KEY=your_destination_api_key
+LANGSMITH_SOURCE_BASE_URL=https://your-source-instance.com
+LANGSMITH_DESTINATION_BASE_URL=https://your-destination-instance.com
 LANGSMITH_VERIFY_SSL=true
 ```
+
+The `LANGSMITH_OLD_*` and `LANGSMITH_NEW_*` names are deprecated but still work as fallbacks. If both names are set, `SOURCE` / `DESTINATION` takes precedence. Explicit CLI flags take precedence over all environment variables. Using a deprecated variable prints a warning.
 
 ## Usage
 

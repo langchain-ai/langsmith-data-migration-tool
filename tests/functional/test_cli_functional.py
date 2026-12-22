@@ -1958,10 +1958,17 @@ def test_users_command_non_interactive_missing_credentials_fails_without_prompt(
 ):
     """Headless users runs should fail fast instead of prompting for credentials."""
 
-    monkeypatch.delenv("LANGSMITH_OLD_API_KEY", raising=False)
-    monkeypatch.delenv("LANGSMITH_NEW_API_KEY", raising=False)
-    monkeypatch.delenv("LANGSMITH_OLD_BASE_URL", raising=False)
-    monkeypatch.delenv("LANGSMITH_NEW_BASE_URL", raising=False)
+    for name in (
+        "LANGSMITH_SOURCE_API_KEY",
+        "LANGSMITH_DESTINATION_API_KEY",
+        "LANGSMITH_SOURCE_BASE_URL",
+        "LANGSMITH_DESTINATION_BASE_URL",
+        "LANGSMITH_OLD_API_KEY",
+        "LANGSMITH_NEW_API_KEY",
+        "LANGSMITH_OLD_BASE_URL",
+        "LANGSMITH_NEW_BASE_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
     prompted = False
 

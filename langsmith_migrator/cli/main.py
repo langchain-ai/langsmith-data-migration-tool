@@ -2093,23 +2093,19 @@ def ensure_config(config: Config) -> bool:
 @click.group()
 @click.option(
     "--source-key",
-    envvar="LANGSMITH_OLD_API_KEY",
-    help="Source API key (env: LANGSMITH_OLD_API_KEY)",
+    help="Source API key (env: LANGSMITH_SOURCE_API_KEY; legacy: LANGSMITH_OLD_API_KEY)",
 )
 @click.option(
     "--dest-key",
-    envvar="LANGSMITH_NEW_API_KEY",
-    help="Destination API key (env: LANGSMITH_NEW_API_KEY)",
+    help="Destination API key (env: LANGSMITH_DESTINATION_API_KEY; legacy: LANGSMITH_NEW_API_KEY)",
 )
 @click.option(
     "--source-url",
-    envvar="LANGSMITH_OLD_BASE_URL",
-    help="Source base URL (env: LANGSMITH_OLD_BASE_URL)",
+    help="Source base URL (env: LANGSMITH_SOURCE_BASE_URL; legacy: LANGSMITH_OLD_BASE_URL)",
 )
 @click.option(
     "--dest-url",
-    envvar="LANGSMITH_NEW_BASE_URL",
-    help="Destination base URL (env: LANGSMITH_NEW_BASE_URL)",
+    help="Destination base URL (env: LANGSMITH_DESTINATION_BASE_URL; legacy: LANGSMITH_NEW_BASE_URL)",
 )
 @click.option("--no-ssl", is_flag=True, help="Disable SSL verification")
 @click.option(
@@ -5988,7 +5984,7 @@ def _migrate_fleet_for_workspace(
                 "[yellow]Fleet agents will be created with no owner and will be invisible.[/yellow]"
             )
             console.print(
-                "[yellow]Use a PAT for LANGSMITH_NEW_API_KEY to assign agent ownership.[/yellow]\n"
+                "[yellow]Use a PAT for LANGSMITH_DESTINATION_API_KEY to assign agent ownership.[/yellow]\n"
             )
 
     # Cascade: if agents are skipped, schedules/triggers/usage-limits are
