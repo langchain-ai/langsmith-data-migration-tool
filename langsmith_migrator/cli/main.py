@@ -7400,6 +7400,9 @@ def _select_trace_sessions(config: Config, migrator, projects, select_all: bool)
         # is a filter over it rather than a lookup against a deployment.
         available = migrator.run_source.sessions()
         if not projects:
+            if len(available) == 1:
+                console.print(f"[dim]Using only project: {available[0].get('name')}[/dim]")
+                return available
             return _select_or_all(
                 config, available, select_all=select_all,
                 title="Select Archived Projects to Replay",
@@ -7427,9 +7430,13 @@ def _select_trace_sessions(config: Config, migrator, projects, select_all: bool)
             else:
                 console.print(f"[yellow]No source tracing project matched '{value}'[/yellow]")
         return chosen
+    available = migrator.list_source_sessions()
+    if len(available) == 1:
+        console.print(f"[dim]Using only project: {available[0].get('name')}[/dim]")
+        return available
     return _select_or_all(
         config,
-        migrator.list_source_sessions(),
+        available,
         select_all=select_all,
         title="Select Tracing Projects to Migrate",
         columns=[
