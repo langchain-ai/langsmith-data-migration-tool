@@ -231,14 +231,14 @@ class Config:
 
         # Source connection
         self.source = ConnectionConfig(
-            api_key=source_api_key or _connection_env('SOURCE', 'API_KEY'),
+            api_key=(source_api_key or _connection_env('SOURCE', 'API_KEY')).strip(),
             base_url=source_url or _connection_env('SOURCE', 'BASE_URL', 'https://api.smith.langchain.com'),
             verify_ssl=ssl_verify
         )
 
         # Destination connection
         self.destination = ConnectionConfig(
-            api_key=dest_api_key or _connection_env('DESTINATION', 'API_KEY'),
+            api_key=(dest_api_key or _connection_env('DESTINATION', 'API_KEY')).strip(),
             base_url=dest_url or _connection_env('DESTINATION', 'BASE_URL', 'https://api.smith.langchain.com'),
             verify_ssl=ssl_verify
         )
@@ -375,7 +375,7 @@ class Config:
         # Check if we need to prompt for source credentials
         if not self.source.api_key:
             console.print("\n[cyan]Source Instance Configuration[/cyan]")
-            self.source.api_key = getpass.getpass("Source API Key: ")
+            self.source.api_key = getpass.getpass("Source API Key: ").strip()
 
             # Only prompt for URL if not already set
             if self.source.base_url == "https://api.smith.langchain.com":
@@ -389,7 +389,7 @@ class Config:
         # Check if we need to prompt for destination credentials
         if not self.destination.api_key:
             console.print("\n[cyan]Destination Instance Configuration[/cyan]")
-            self.destination.api_key = getpass.getpass("Destination API Key: ")
+            self.destination.api_key = getpass.getpass("Destination API Key: ").strip()
 
             # Only prompt for URL if not already set
             if self.destination.base_url == "https://api.smith.langchain.com":

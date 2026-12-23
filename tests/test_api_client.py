@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import json
 from unittest.mock import Mock
 
 import pytest
 import requests
+from rich.console import Console
 
 from langsmith_migrator.core.api_client import (
     ConflictError,
@@ -93,6 +95,47 @@ def test_get_uses_prepared_url_query_params_and_timeout(monkeypatch):
         params={"limit": 10},
         timeout=12,
     )
+
+
+def test_connection_error_redacts_a_key_with_internal_newline(monkeypatch):
+    key = "dummy\nkey"
+    client = EnhancedAPIClient(
+        base_url="https://langsmith.example.com/api/v1",
+        headers={"X-API-Key": key},
+        rate_limit_delay=0,
+    )
+    # Requests rejects the malformed header during request preparation; no network call.
+    monkeypatch.setattr(client.session, "send", Mock(side_effect=AssertionError("sent request")))
+
+    ok, error = client.test_connection()
+
+    assert ok is False
+    assert error is not None
+    assert "[REDACTED]" in error
+    assert key not in error
+    assert repr(key) not in error
+    assert "dummy\\nkey" not in error
+    client.session.send.assert_not_called()
+
+
+def test_verbose_connection_error_redacts_key_and_preserves_rich_brackets(monkeypatch):
+    key = "dummy\nkey"
+    client = EnhancedAPIClient(
+        base_url="https://langsmith.example.com/api/v1",
+        headers={"X-API-Key": key},
+        rate_limit_delay=0,
+        verbose=True,
+    )
+    output = io.StringIO()
+    client.console = Console(file=output, width=180)
+    monkeypatch.setattr(client.session, "send", Mock(side_effect=AssertionError("sent request")))
+
+    ok, error = client.test_connection()
+
+    assert ok is False
+    assert error is not None
+    assert "[REDACTED]" in output.getvalue()
+    assert repr(key) not in output.getvalue()
 
 
 def test_set_workspace_updates_scoping_header():

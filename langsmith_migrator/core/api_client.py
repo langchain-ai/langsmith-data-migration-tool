@@ -8,6 +8,7 @@ from requests.adapters import HTTPAdapter
 from typing import Dict, Any, Optional, List, Generator, Tuple
 from dataclasses import dataclass
 from rich.console import Console
+from rich.markup import escape
 
 from ..utils.retry import (
     retry_on_failure,
@@ -694,6 +695,15 @@ class EnhancedAPIClient:
                 self._post_batch_recursive(endpoint, items[:mid], result, start_index)
                 self._post_batch_recursive(endpoint, items[mid:], result, start_index + mid)
 
+    def _redact_api_key(self, message: str) -> str:
+        """Remove the API key from request and response errors, including escaped forms."""
+        key = self.session.headers.get("X-API-Key", "")
+        if not key:
+            return message
+        for value in sorted({key, repr(key), repr(key)[1:-1]}, key=len, reverse=True):
+            message = message.replace(value, "[REDACTED]")
+        return message
+
     def test_connection(self) -> Tuple[bool, Optional[str]]:
         """
         Test the connection to the API.
@@ -736,63 +746,63 @@ class EnhancedAPIClient:
                             # BYOC data planes); fall through to the next endpoint.
                             if getattr(workspace_error, "status_code", None) == 405:
                                 continue
-                            return False, (
+                            return False, self._redact_api_key(
                                 f"Authentication failed: {e}. Workspace authentication "
                                 f"check also failed: {workspace_error}. Please verify "
                                 "your API key is correct, not expired, and has access "
                                 "to the destination workspace."
                             )
                         except Exception as workspace_error:
-                            return False, (
+                            return False, self._redact_api_key(
                                 f"Authentication failed: {e}. Workspace authentication "
                                 f"check also failed: {workspace_error}. Please verify "
                                 "your API key is correct, not expired, and has access "
                                 "to the destination workspace."
                             )
-                    return False, (
+                    return False, self._redact_api_key(
                         f"Authentication failed: {e}. This key cannot read datasets "
                         "without a workspace, and workspace discovery is not supported "
                         "by this server. Use a workspace-scoped key."
                     )
                 # Auth errors won't be fixed by trying different endpoints
-                error_msg = (
+                error_msg = self._redact_api_key(
                     f"Authentication failed: {e}. "
                     "Please verify your API key is correct and not expired."
                 )
                 if self.verbose:
-                    self.console.print(f"[red]{error_msg}[/red]")
+                    self.console.print(f"[red]{escape(error_msg)}[/red]")
                 return False, error_msg
             except NotFoundError:
                 # Endpoint doesn't exist, try next one
                 continue
             except RateLimitError as e:
                 # Rate limited even during connection test
-                error_msg = f"Rate limited during connection test: {e}"
+                error_msg = self._redact_api_key(f"Rate limited during connection test: {e}")
                 if self.verbose:
-                    self.console.print(f"[yellow]{error_msg}[/yellow]")
+                    self.console.print(f"[yellow]{escape(error_msg)}[/yellow]")
                 last_error = error_msg
                 continue
             except APIError as e:
                 # Other API error, record but try next endpoint
-                last_error = str(e)
+                last_error = self._redact_api_key(str(e))
                 continue
             except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
                 # Network error
-                error_msg = f"Connection failed: {e}"
+                error_msg = self._redact_api_key(f"Connection failed: {e}")
                 if self.verbose:
-                    self.console.print(f"[red]{error_msg}[/red]")
+                    self.console.print(f"[red]{escape(error_msg)}[/red]")
                 return False, error_msg
             except Exception as e:
                 # Unexpected error - log but continue
-                last_error = f"Unexpected error: {e}"
+                last_error = self._redact_api_key(f"Unexpected error: {e}")
                 if self.verbose:
-                    self.console.print(f"[red]{last_error}[/red]")
+                    self.console.print(f"[red]{escape(last_error)}[/red]")
                 continue
 
         # All endpoints failed
         error_msg = last_error or "All API endpoints returned errors or not found"
         if self.verbose:
-            self.console.print(f"[red]Connection test failed: {error_msg}[/red]")
+            self.console.print(f"[red]Connection test failed: {escape(error_msg)}[/red]")
         return False, error_msg
 
     def get_statistics(self) -> Dict[str, int]:

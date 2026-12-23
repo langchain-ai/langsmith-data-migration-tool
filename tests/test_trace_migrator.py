@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import pytest
 import requests
 
-from langsmith_migrator.core.api_client import APIError, EnhancedAPIClient
+from langsmith_migrator.core.api_client import APIError, EnhancedAPIClient, NotFoundError
 from langsmith_migrator.core.migrators.trace import (
     _CANARY_SESSION,
     _ID_CHUNK_MIN,
@@ -535,6 +535,65 @@ def test_a_hidden_leftover_canary_project_does_not_block_the_next_run(sample_con
             m.canary()
 
     assert projects == {"leftover": _CANARY_SESSION}
+    assert all(i.code == "canary_ingest_rejected" for i in migration_state.issue_log)
+
+
+@pytest.mark.parametrize("response", [
+    "HTTP 401: key has access to 20 workspaces, must be scoped to exactly one",
+    "HTTP 403: Forbidden",
+    "HTTP 400: invalid run payload",
+    "HTTP 401: start_time for post must be within ±24 hours of current time",
+])
+def test_canary_ingest_error_does_not_claim_historical_timestamps(
+    sample_config, migration_state, response
+):
+    m = _migrator(sample_config, migration_state)
+    m.dest.post.return_value = {"id": "scratch"}
+    m.ingest = Mock(return_value=[("id", response)])
+
+    with pytest.raises(TracePreflightError, match="canary_ingest_rejected") as exc:
+        m.canary()
+
+    assert response in str(exc.value)
+    issue = migration_state.issue_log[-1]
+    assert issue.code == "canary_ingest_rejected"
+    assert "V1_INGEST_ENFORCE_TIME_WINDOW_EXCLUDED_ORGS" not in issue.summary
+    assert issue.evidence["error"] == response
+
+
+@pytest.mark.parametrize("prefix", ["HTTP 400: ", "HTTPError('400 Client Error: "])
+def test_explicit_time_window_rejection_is_historical(
+    sample_config, migration_state, prefix
+):
+    m = _migrator(sample_config, migration_state)
+    m.dest.post.return_value = {"id": "scratch"}
+    m.ingest = Mock(return_value=[(
+        "id", prefix + "start_time for post must be within ±24 hours of current time "
+        "(got 2026-10-01, allowed range: 2026-12-20 to 2026-12-22)",
+    )])
+
+    with pytest.raises(TracePreflightError, match="historical_ingest_rejected"):
+        m.canary()
+
+    assert migration_state.issue_log[-1].code == "historical_ingest_rejected"
+
+
+def test_canary_accepted_but_not_visible_is_not_a_timestamp_rejection(
+    sample_config, migration_state
+):
+    m = _migrator(sample_config, migration_state)
+    m.dest.post.return_value = {"id": "scratch"}
+    m.ingest = Mock(return_value=[])
+    m.dest.get.side_effect = NotFoundError("HTTP 404: Not Found")
+
+    with patch("langsmith_migrator.core.migrators.trace.time.sleep"):
+        with pytest.raises(TracePreflightError, match="canary_not_visible"):
+            m.canary()
+
+    issue = migration_state.issue_log[-1]
+    assert issue.code == "canary_not_visible"
+    assert "V1_INGEST_ENFORCE_TIME_WINDOW_EXCLUDED_ORGS" not in issue.summary
+    assert issue.evidence["run_id"]
 
 
 def test_a_canary_project_that_cannot_be_deleted_is_named_without_verbose(
@@ -548,7 +607,7 @@ def test_a_canary_project_that_cannot_be_deleted_is_named_without_verbose(
     m.dest.delete.side_effect = APIError("HTTP 403: Forbidden [no delete]")
     m.ingest = Mock(return_value=[("id", "HTTP 403: Forbidden")])
 
-    with pytest.raises(TracePreflightError, match="historical_ingest_rejected"):
+    with pytest.raises(TracePreflightError, match="canary_ingest_rejected"):
         m.canary()
 
     (message,) = [call.args[0] for call in m.console.print.call_args_list]
