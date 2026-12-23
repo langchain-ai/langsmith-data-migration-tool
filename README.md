@@ -42,6 +42,19 @@ langsmith-migrator datasets
 
 ## Limitations
 
+### Importing Into LangSmith Cloud
+
+Contact [LangChain support](https://support.langchain.com) before importing into
+LangSmith Cloud (`*.smith.langchain.com`). Imported traces and experiment runs count
+toward your usage quota and may be billed, and a large import can hit the API rate
+limits that your live tracing also uses.
+
+Every importing command prints this warning and asks you to confirm. With
+`--non-interactive` (or `--byoc-migration`) it prints the warning and continues.
+Without a terminal (cron, CI), Cloud imports fail unless you pass `--non-interactive`.
+`--dry-run`, `datasets --validate`, `traces --to-archive` and single-instance `users`
+sync do not show it.
+
 ### Trace Migration Assumes a Self-Hosted Destination
 
 `traces` is the only command that depends on the destination accepting **historical**
@@ -707,7 +720,7 @@ destination, so re-running `charts` finds them instead of creating duplicates.
 
 ```bash
 --project TEXT                  Tracing project (session) name or ID; repeatable
---all                           Migrate all tracing projects without prompting
+--all                           Migrate all tracing projects without selection prompts
 --since TEXT                    Oldest trace to take, absolute: 2026-08-27 or 2026-08-27T18:00:00Z (required)
 --until TEXT                    Youngest trace to take, same form (required)
 --window FLOAT                  Size in HOURS of one slice of the range; fractions fine (default: 24)

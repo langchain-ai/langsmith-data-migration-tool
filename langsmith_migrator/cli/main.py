@@ -5,12 +5,14 @@ import functools
 import logging
 import os
 import shlex
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
+from urllib.parse import urlparse
 
 import click
 from dotenv import load_dotenv
@@ -2090,6 +2092,44 @@ def ensure_config(config: Config) -> bool:
     return True
 
 
+def _is_langsmith_cloud(base_url: str) -> bool:
+    """True for every LangSmith Cloud region; BYOC and self-hosted use other domains."""
+    host = (urlparse(base_url).hostname or "").lower()
+    return host == "smith.langchain.com" or host.endswith(".smith.langchain.com")
+
+
+def _stdin_is_tty() -> bool:
+    return sys.stdin.isatty()
+
+
+def _confirm_cloud_import(config: Config) -> bool:
+    """Ask the user to contact support before importing into LangSmith Cloud."""
+    if config.migration.dry_run or not _is_langsmith_cloud(config.destination.base_url):
+        return True
+    console.print(
+        "[bold yellow]Warning: the destination is LangSmith Cloud "
+        f"({config.destination.base_url})[/bold yellow]\n"
+        "  • Contact LangChain support before you import: https://support.langchain.com\n"
+        "  • Imported traces and experiment runs count toward your usage quota and may be billed.\n"
+        "  • Large imports can hit API rate limits, which also affects your live tracing."
+    )
+    if not config.migration.non_interactive and not _stdin_is_tty():
+        raise click.ClickException(
+            "Importing into LangSmith Cloud needs confirmation, but stdin is not a terminal. "
+            "Pass --non-interactive to continue without it: "
+            "langsmith-migrator --non-interactive <command>"
+        )
+    if _confirm_action(
+        config,
+        "Have you contacted LangChain support about this import?",
+        default=False,
+        non_interactive_value=True,
+    ):
+        return True
+    console.print("[yellow]Cancelled. Nothing was imported.[/yellow]")
+    return False
+
+
 @click.group()
 @click.option(
     "--source-key",
@@ -2232,7 +2272,7 @@ def test(ctx):
     "--all-workspaces",
     is_flag=True,
     help="Migrate every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -2245,7 +2285,7 @@ def test(ctx):
     "dataset_filters",
     multiple=True,
     help="Dataset name or ID to migrate; repeatable. Only the matched datasets (and, with "
-    "--include-experiments, their experiments) are migrated, without prompting.",
+    "--include-experiments, their experiments) are migrated, without selection prompts.",
 )
 @click.option(
     "--validate",
@@ -2283,6 +2323,8 @@ def datasets(
     config.migration.skip_runs = skip_runs
 
     if not ensure_config(config):
+        return
+    if not validate and not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -2535,7 +2577,7 @@ def _select_resume_session(config: Config, state_manager: StateManager):
     "--all-workspaces",
     is_flag=True,
     help="Copy every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -2552,6 +2594,8 @@ def feedback_configs(ctx, all_workspaces, byoc_migration, source_workspace, dest
         _apply_byoc_migration_profile(config)
         all_workspaces = True
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
     orchestrator = MigrationOrchestrator(config, ctx.obj["state_manager"])
     try:
@@ -2604,7 +2648,7 @@ def feedback_configs(ctx, all_workspaces, byoc_migration, source_workspace, dest
     "--all-workspaces",
     is_flag=True,
     help="Migrate every source workspace into the destination workspace with the same ID, "
-    "without prompting",
+    "without selection prompts",
 )
 @click.option(
     "--byoc-migration",
@@ -2634,6 +2678,8 @@ def queues(
         all_workspaces = include_runs = True
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -2788,6 +2834,8 @@ def model_pricing(ctx, source_workspace, dest_workspace, map_workspaces):
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -3052,6 +3100,8 @@ def users(
         )
 
     if not ensure_config(config):
+        return
+    if not single_instance and not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -3457,6 +3507,8 @@ def prompts(ctx, select_all, include_all_commits, source_workspace, dest_workspa
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -3829,6 +3881,8 @@ def rules(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -4156,6 +4210,8 @@ def issues(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -4467,6 +4523,8 @@ def migrate_all(
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -5474,6 +5532,8 @@ def charts(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -6447,6 +6507,8 @@ def fleet(
 
     if not ensure_config(config):
         return
+    if not _confirm_cloud_import(config):
+        return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
 
@@ -6518,7 +6580,7 @@ def fleet(
 
 
 @cli.command()
-@click.option("--all", "select_all", is_flag=True, help="Migrate all contexts without prompting")
+@click.option("--all", "select_all", is_flag=True, help="Migrate all contexts without selection prompts")
 @click.option(
     "--agents-only",
     is_flag=True,
@@ -6594,6 +6656,8 @@ def contexts(
         return
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     orchestrator = MigrationOrchestrator(config, state_manager)
@@ -6732,7 +6796,7 @@ def contexts(
 
 @cli.command()
 @click.option("--project", "projects", multiple=True, help="Tracing project (session) name or ID; repeatable")
-@click.option("--all", "select_all", is_flag=True, help="Migrate all tracing projects without prompting")
+@click.option("--all", "select_all", is_flag=True, help="Migrate all tracing projects without selection prompts")
 @click.option(
     "--since",
     required=True,
@@ -6964,6 +7028,8 @@ def traces(
         config.source.api_key = config.destination.api_key
         config.source.base_url = config.destination.base_url
     if not ensure_config(config):
+        return
+    if not to_archive and not _confirm_cloud_import(config):
         return
 
     try:
@@ -7744,6 +7810,8 @@ def resume(ctx, retry_exhausted):
     display_banner()
 
     if not ensure_config(config):
+        return
+    if not _confirm_cloud_import(config):
         return
 
     selected_session = _select_resume_session(config, state_manager)
