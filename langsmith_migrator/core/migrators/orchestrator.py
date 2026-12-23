@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from rich.console import Console
+from rich.markup import escape
 from rich.progress import Progress
 
 from ..api_client import EnhancedAPIClient
@@ -95,11 +96,16 @@ class MigrationOrchestrator:
         source_ok, source_error = self.source_client.test_connection()
         dest_ok, dest_error = self.dest_client.test_connection()
 
-        if not source_ok and self.config.migration.verbose:
-            self.console.print(f"[dim]Source connection failed: {source_error}[/dim]")
+        if not source_ok:
+            reason = source_error or "No error details available"
+            self.console.print(f"[red]Source connection failed: {escape(reason)}[/red]")
 
-        if not dest_ok and self.config.migration.verbose:
-            self.console.print(f"[dim]Destination connection failed: {dest_error}[/dim]")
+        if not dest_ok:
+            reason = dest_error or "No error details available"
+            self.console.print(f"[red]Destination connection failed: {escape(reason)}[/red]")
+
+        if not (source_ok and dest_ok):
+            self.console.print("[dim]Run with -v before the command for request details.[/dim]")
 
         return source_ok and dest_ok
 
