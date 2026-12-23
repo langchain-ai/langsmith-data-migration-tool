@@ -23,11 +23,15 @@ import requests
 def destination_env(suffix):
     current = f"LANGSMITH_DESTINATION_{suffix}"
     legacy = f"LANGSMITH_NEW_{suffix}"
-    if value := os.environ.get(current):
-        return value
-    if value := os.environ.get(legacy):
+    current_value = os.environ.get(current)
+    legacy_value = os.environ.get(legacy)
+    if current_value is not None and legacy_value is not None and current_value != legacy_value:
+        sys.exit(f"ERROR: Conflicting connection variables: {current} and {legacy}")
+    if current_value is not None:
+        return current_value
+    if legacy_value is not None:
         print(f"Warning: {legacy} is deprecated; use {current} instead.", file=sys.stderr)
-        return value
+        return legacy_value
     return ""
 
 

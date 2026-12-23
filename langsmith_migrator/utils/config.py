@@ -175,15 +175,19 @@ def _connection_env(role: str, suffix: str, default: str = "") -> str:
     """Prefer the descriptive connection variable, with a deprecated alias fallback."""
     current = f"LANGSMITH_{role}_{suffix}"
     legacy = f"LANGSMITH_{'OLD' if role == 'SOURCE' else 'NEW'}_{suffix}"
-    if value := os.getenv(current):
-        return value
-    if value := os.getenv(legacy):
+    current_value = os.environ.get(current)
+    legacy_value = os.environ.get(legacy)
+    if current_value is not None and legacy_value is not None and current_value != legacy_value:
+        raise ValueError(f"Conflicting connection variables: {current} and {legacy}")
+    if current_value is not None:
+        return current_value
+    if legacy_value is not None:
         warnings.warn(
             f"{legacy} is deprecated; use {current} instead.",
             FutureWarning,
             stacklevel=3,
         )
-        return value
+        return legacy_value
     return default
 
 

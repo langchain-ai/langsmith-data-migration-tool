@@ -2155,20 +2155,23 @@ def cli(
     _install_log_filters()
 
     # Create configuration
-    config = Config(
-        source_api_key=source_key,
-        dest_api_key=dest_key,
-        source_url=source_url,
-        dest_url=dest_url,
-        verify_ssl=not no_ssl,
-        batch_size=batch_size,
-        concurrent_workers=workers,
-        dry_run=dry_run,
-        skip_existing=skip_existing if skip_existing else None,
-        non_interactive=non_interactive,
-        verbose=verbose,
-        preserve_ids=preserve_ids if preserve_ids else None,
-    )
+    try:
+        config = Config(
+            source_api_key=source_key,
+            dest_api_key=dest_key,
+            source_url=source_url,
+            dest_url=dest_url,
+            verify_ssl=not no_ssl,
+            batch_size=batch_size,
+            concurrent_workers=workers,
+            dry_run=dry_run,
+            skip_existing=skip_existing if skip_existing else None,
+            non_interactive=non_interactive,
+            verbose=verbose,
+            preserve_ids=preserve_ids if preserve_ids else None,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
     ctx.obj["config"] = config
     ctx.obj["state_manager"] = StateManager()
