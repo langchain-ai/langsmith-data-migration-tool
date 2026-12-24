@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Connection tests**: Failed tests display the error without verbose mode and
-  point to `-v` for request details. `traces` exits with a nonzero status if the
-  connection test fails.
+  point to `-v` for request details. `traces` now exits with status 1 if the
+  connection test fails; it previously exited with status 0, so scripts that call it
+  may need updating.
 - **Workspace selection**: SDK writes respect the workspace selected by the
   migration tool, even if the environment or LangSmith CLI profile sets another.
 - **Trace preflight**: Reports ingest failures, read-back errors, and runs that stay
@@ -1087,6 +1088,21 @@ and the summary misattributed the whole thing to feedback replay.
 
 [Unreleased]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.103...HEAD
 [0.0.103]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.102...v0.0.103
+[0.0.102]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.101...v0.0.102
+[0.0.101]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.100...v0.0.101
+[0.0.100]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.99...v0.0.100
+[0.0.99]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.98...v0.0.99
+[0.0.98]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.97...v0.0.98
+[0.0.97]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.95...v0.0.97
+[0.0.95]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.94...v0.0.95
+[0.0.94]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.93...v0.0.94
+[0.0.93]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.92...v0.0.93
+[0.0.92]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.91...v0.0.92
+[0.0.91]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.90...v0.0.91
+[0.0.90]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.89...v0.0.90
+[0.0.89]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.88...v0.0.89
+[0.0.88]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.86...v0.0.88
+[0.0.86]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.85...v0.0.86
 [0.0.85]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.84...v0.0.85
 [0.0.84]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.83...v0.0.84
 [0.0.83]: https://github.com/langchain-ai/langsmith-data-migration-tool/compare/v0.0.82...v0.0.83
