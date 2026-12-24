@@ -201,10 +201,11 @@ Pushing the tag is the last manual step. `.github/workflows/release.yml`
 triggers on the tag push and handles the rest automatically: it builds the
 wheel/sdist, extracts that version's notes from `CHANGELOG.md`, and creates
 (or updates) the GitHub release with the artifacts uploaded - no need to run
-`uv build` or `gh release create`/`upload` by hand.
+`uv build` or `gh release create`/`upload` by hand. It also uploads the sdist as
+`langsmith_data_migration_tool.tar.gz`, the fixed name the README install URLs use.
 
 ### Installing from Release
 
 ```bash
-uv tool install --force "langsmith-data-migration-tool @ https://github.com/langchain-ai/langsmith-data-migration-tool/releases/download/v0.0.x/langsmith_data_migration_tool-0.0.x-py3-none-any.whl"
+uv tool install --reinstall "langsmith-data-migration-tool @ https://github.com/langchain-ai/langsmith-data-migration-tool/releases/latest/download/langsmith_data_migration_tool.tar.gz"
 ```
