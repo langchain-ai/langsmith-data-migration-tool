@@ -31,6 +31,9 @@ jobs:
       - name: Verify wheel contents
         run: python3 .github/scripts/check_wheel_contents.py dist/*.whl
 
+      - name: Add version-independent sdist for the README install URLs
+        run: cp dist/*.tar.gz dist/langsmith_data_migration_tool.tar.gz
+
       - name: Extract release notes
         id: extract-release-notes
         run: |
