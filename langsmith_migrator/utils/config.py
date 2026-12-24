@@ -1,6 +1,7 @@
 """Configuration management using environment variables and CLI arguments."""
 
 import os
+import warnings
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 import urllib3
@@ -170,6 +171,26 @@ class S3Config:
         return {k: v for k, v in asdict(self).items() if k != "notes"}
 
 
+def _connection_env(role: str, suffix: str, default: str = "") -> str:
+    """Prefer the descriptive connection variable, with a deprecated alias fallback."""
+    current = f"LANGSMITH_{role}_{suffix}"
+    legacy = f"LANGSMITH_{'OLD' if role == 'SOURCE' else 'NEW'}_{suffix}"
+    current_value = os.environ.get(current)
+    legacy_value = os.environ.get(legacy)
+    if current_value is not None and legacy_value is not None and current_value != legacy_value:
+        raise ValueError(f"Conflicting connection variables: {current} and {legacy}")
+    if current_value is not None:
+        return current_value
+    if legacy_value is not None:
+        warnings.warn(
+            f"{legacy} is deprecated; use {current} instead.",
+            FutureWarning,
+            stacklevel=3,
+        )
+        return legacy_value
+    return default
+
+
 class Config:
     """Main configuration class that loads from environment variables."""
 
@@ -210,15 +231,15 @@ class Config:
 
         # Source connection
         self.source = ConnectionConfig(
-            api_key=(source_api_key or os.getenv('LANGSMITH_OLD_API_KEY', '')).strip(),
-            base_url=source_url or os.getenv('LANGSMITH_OLD_BASE_URL', 'https://api.smith.langchain.com'),
+            api_key=(source_api_key or _connection_env('SOURCE', 'API_KEY')).strip(),
+            base_url=source_url or _connection_env('SOURCE', 'BASE_URL', 'https://api.smith.langchain.com'),
             verify_ssl=ssl_verify
         )
 
         # Destination connection
         self.destination = ConnectionConfig(
-            api_key=(dest_api_key or os.getenv('LANGSMITH_NEW_API_KEY', '')).strip(),
-            base_url=dest_url or os.getenv('LANGSMITH_NEW_BASE_URL', 'https://api.smith.langchain.com'),
+            api_key=(dest_api_key or _connection_env('DESTINATION', 'API_KEY')).strip(),
+            base_url=dest_url or _connection_env('DESTINATION', 'BASE_URL', 'https://api.smith.langchain.com'),
             verify_ssl=ssl_verify
         )
 
@@ -308,10 +329,10 @@ class Config:
         errors = []
 
         if not self.source.api_key:
-            errors.append("Source API key is required (LANGSMITH_OLD_API_KEY)")
+            errors.append("Source API key is required (LANGSMITH_SOURCE_API_KEY)")
 
         if not self.destination.api_key:
-            errors.append("Destination API key is required (LANGSMITH_NEW_API_KEY)")
+            errors.append("Destination API key is required (LANGSMITH_DESTINATION_API_KEY)")
 
         if not self.source.base_url:
             errors.append("Source base URL is required")

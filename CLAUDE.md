@@ -146,8 +146,9 @@ resolve to the destination's latest commit of each linked repo (recorded as a
 ## Configuration
 
 Environment variables (can also use CLI flags or a `.env` file — auto-loaded on startup):
-- `LANGSMITH_OLD_API_KEY` / `LANGSMITH_NEW_API_KEY` - Source/destination API keys
-- `LANGSMITH_OLD_BASE_URL` / `LANGSMITH_NEW_BASE_URL` - Instance URLs
+- `LANGSMITH_SOURCE_API_KEY` / `LANGSMITH_DESTINATION_API_KEY` - Source/destination API keys
+- `LANGSMITH_SOURCE_BASE_URL` / `LANGSMITH_DESTINATION_BASE_URL` - Instance URLs
+- Deprecated `LANGSMITH_OLD_*` / `LANGSMITH_NEW_*` variables remain as fallbacks; CLI flags take precedence
 - `MIGRATION_BATCH_SIZE` (default: 100)
 - `MIGRATION_WORKERS` (default: 4)
 - `MIGRATION_FEEDBACK_WORKERS` (default: 0 = use `MIGRATION_WORKERS`) - threads per experiment for feedback paging and creation; raise it (e.g. 16-32) for feedback-heavy workspaces

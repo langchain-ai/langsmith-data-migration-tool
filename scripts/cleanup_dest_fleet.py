@@ -7,7 +7,8 @@ input. Under no circumstances does it touch any other workspace.
 Usage:
     uv run python3 scripts/cleanup_dest_fleet.py <WORKSPACE_ID> [--dry-run]
 
-Reads LANGSMITH_NEW_API_KEY and LANGSMITH_NEW_BASE_URL from environment.
+Reads LANGSMITH_DESTINATION_API_KEY and LANGSMITH_DESTINATION_BASE_URL from environment.
+The deprecated LANGSMITH_NEW_* variables remain supported as fallbacks.
 """
 
 import os
@@ -19,8 +20,23 @@ import requests
 # Configuration
 # ---------------------------------------------------------------------------
 
-API_KEY = os.environ.get("LANGSMITH_NEW_API_KEY", "")
-BASE_URL = os.environ.get("LANGSMITH_NEW_BASE_URL", "")
+def destination_env(suffix):
+    current = f"LANGSMITH_DESTINATION_{suffix}"
+    legacy = f"LANGSMITH_NEW_{suffix}"
+    current_value = os.environ.get(current)
+    legacy_value = os.environ.get(legacy)
+    if current_value is not None and legacy_value is not None and current_value != legacy_value:
+        sys.exit(f"ERROR: Conflicting connection variables: {current} and {legacy}")
+    if current_value is not None:
+        return current_value
+    if legacy_value is not None:
+        print(f"Warning: {legacy} is deprecated; use {current} instead.", file=sys.stderr)
+        return legacy_value
+    return ""
+
+
+API_KEY = destination_env("API_KEY")
+BASE_URL = destination_env("BASE_URL")
 
 DRY_RUN = "--dry-run" in sys.argv
 
@@ -108,11 +124,11 @@ def cursor_paginate(path, page_size=100):
 # ---------------------------------------------------------------------------
 
 if not API_KEY:
-    print("ERROR: LANGSMITH_NEW_API_KEY not set")
+    print("ERROR: LANGSMITH_DESTINATION_API_KEY not set")
     sys.exit(1)
 
 if not BASE_URL:
-    print("ERROR: LANGSMITH_NEW_BASE_URL not set")
+    print("ERROR: LANGSMITH_DESTINATION_BASE_URL not set")
     sys.exit(1)
 
 if "smith.langchain.com" not in BASE_URL:

@@ -2134,23 +2134,19 @@ def _confirm_cloud_import(config: Config) -> bool:
 @click.group()
 @click.option(
     "--source-key",
-    envvar="LANGSMITH_OLD_API_KEY",
-    help="Source API key (env: LANGSMITH_OLD_API_KEY)",
+    help="Source API key (env: LANGSMITH_SOURCE_API_KEY; legacy: LANGSMITH_OLD_API_KEY)",
 )
 @click.option(
     "--dest-key",
-    envvar="LANGSMITH_NEW_API_KEY",
-    help="Destination API key (env: LANGSMITH_NEW_API_KEY)",
+    help="Destination API key (env: LANGSMITH_DESTINATION_API_KEY; legacy: LANGSMITH_NEW_API_KEY)",
 )
 @click.option(
     "--source-url",
-    envvar="LANGSMITH_OLD_BASE_URL",
-    help="Source base URL (env: LANGSMITH_OLD_BASE_URL)",
+    help="Source base URL (env: LANGSMITH_SOURCE_BASE_URL; legacy: LANGSMITH_OLD_BASE_URL)",
 )
 @click.option(
     "--dest-url",
-    envvar="LANGSMITH_NEW_BASE_URL",
-    help="Destination base URL (env: LANGSMITH_NEW_BASE_URL)",
+    help="Destination base URL (env: LANGSMITH_DESTINATION_BASE_URL; legacy: LANGSMITH_NEW_BASE_URL)",
 )
 @click.option("--no-ssl", is_flag=True, help="Disable SSL verification")
 @click.option(
@@ -2200,20 +2196,23 @@ def cli(
     _install_log_filters()
 
     # Create configuration
-    config = Config(
-        source_api_key=source_key,
-        dest_api_key=dest_key,
-        source_url=source_url,
-        dest_url=dest_url,
-        verify_ssl=not no_ssl,
-        batch_size=batch_size,
-        concurrent_workers=workers,
-        dry_run=dry_run,
-        skip_existing=skip_existing if skip_existing else None,
-        non_interactive=non_interactive,
-        verbose=verbose,
-        preserve_ids=preserve_ids if preserve_ids else None,
-    )
+    try:
+        config = Config(
+            source_api_key=source_key,
+            dest_api_key=dest_key,
+            source_url=source_url,
+            dest_url=dest_url,
+            verify_ssl=not no_ssl,
+            batch_size=batch_size,
+            concurrent_workers=workers,
+            dry_run=dry_run,
+            skip_existing=skip_existing if skip_existing else None,
+            non_interactive=non_interactive,
+            verbose=verbose,
+            preserve_ids=preserve_ids if preserve_ids else None,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
     ctx.obj["config"] = config
     ctx.obj["state_manager"] = StateManager()
@@ -6057,7 +6056,7 @@ def _migrate_fleet_for_workspace(
                 "[yellow]Fleet agents will be created with no owner and will be invisible.[/yellow]"
             )
             console.print(
-                "[yellow]Use a PAT for LANGSMITH_NEW_API_KEY to assign agent ownership.[/yellow]\n"
+                "[yellow]Use a PAT for LANGSMITH_DESTINATION_API_KEY to assign agent ownership.[/yellow]\n"
             )
 
     # Cascade: if agents are skipped, schedules/triggers/usage-limits are
