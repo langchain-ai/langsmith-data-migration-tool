@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Install commands**: The README install URLs always point to the latest release.
+
 ## [0.0.103] - 2026-12-24
 
 ### Added
